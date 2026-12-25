@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { getAuthenticatedUserAndTenant } from '@/lib/auth';
+import { getAuthenticatedUserAndTenant, isAuthorizedForReceipt } from '@/lib/auth';
 import { getPublicReceiptByIdentifier } from '@/lib/supabase';
 import ReceiptView, { ReceiptItemData } from './[orderNumber]/ReceiptView';
 import ReceiptUnauthorizedView from '@/components/ReceiptUnauthorizedView';
@@ -46,6 +46,11 @@ export default async function ReceiptQueryPage({ searchParams }: ReceiptQueryPro
   const displayOrderNumber = order.order_number || clean;
   const receiptUrl = `${base}/receipt/${encodeURIComponent(displayOrderNumber)}`;
   const pdfUrl = `${base}/api/receipts/${encodeURIComponent(displayOrderNumber)}/pdf`;
+
+  const allowed = await isAuthorizedForReceipt(auth, displayOrderNumber);
+  if (!allowed) {
+    return <ReceiptUnauthorizedView orderNumber={displayOrderNumber} pdfUrl={pdfUrl} />;
+  }
   const orderCountry = resolveCountry({
     country: order.country || auth.tenant?.country,
     countryCode: order.country_code || auth.tenant?.countryCode,

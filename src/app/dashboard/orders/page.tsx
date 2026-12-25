@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
-import { DEFAULT_CURRENCY, getCurrencyCode, normalizePhoneForWhatsApp, resolveCountry } from '@/lib/country';
+import { DEFAULT_CURRENCY, getCurrencyCode, getDefaultTaxLabel, normalizePhoneForWhatsApp, resolveCountry } from '@/lib/country';
 import {
   Receipt,
   Search,
@@ -619,11 +619,12 @@ export default function OrdersPage() {
       const riskLevel = o.riskLevel || 'Low';
       const source = o.source || 'POS';
 
+      const defaultTaxLabel = getDefaultTaxLabel(tenantCountry);
       const tax1Name =
         o.tax1Name ||
         o.taxName ||
         (o.tax > 0
-          ? (tenantInfo?.defaultTaxName || (o.taxRate !== undefined ? `GST ${o.taxRate}%` : 'GST 18%'))
+          ? (tenantInfo?.defaultTaxName || (o.taxRate !== undefined ? `${defaultTaxLabel} ${o.taxRate}%` : `${defaultTaxLabel} 18%`))
           : '');
       const tax1Value =
         o.tax1Value !== undefined && o.tax1Value > 0

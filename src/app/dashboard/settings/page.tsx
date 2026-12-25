@@ -96,13 +96,11 @@ export default function SettingsPage() {
   const [province, setProvince] = useState('');
   const [provinceCode, setProvinceCode] = useState('');
   const [zip, setZip] = useState('');
-  const [countryName, setCountryName] = useState(DEFAULT_COUNTRY.code);
   const [defaultEmployee, setDefaultEmployee] = useState('');
   const [defaultTaxName, setDefaultTaxName] = useState('GST 18%');
   const [defaultTaxRate, setDefaultTaxRate] = useState<number | string>(18);
   const [defaultTax2Name, setDefaultTax2Name] = useState('');
   const [deviceId, setDeviceId] = useState('');
-  const [currency, setCurrency] = useState(DEFAULT_COUNTRY.currency);
   const [gstNumber, setGstNumber] = useState('');
   const [showGstOnReceipt, setShowGstOnReceipt] = useState(false);
   const [enableTaxOnCheckout, setEnableTaxOnCheckout] = useState(false);
@@ -150,10 +148,7 @@ export default function SettingsPage() {
           setData(json);
           // Pre-populate forms
           const resolved = resolveCountry(json.tenant);
-          const canonical = getTenantCountryFields(resolved);
           setStoreCountry(resolved);
-          setCountryName(canonical.country);
-          setCurrency(canonical.currency);
           setBusinessName(json.tenant?.businessName || '');
           setBusinessType(json.tenant?.businessType || 'Retail shops');
           const rawPhone = json.tenant?.phone || '';
@@ -187,10 +182,7 @@ export default function SettingsPage() {
   }, []);
 
   const handleStoreCountryChange = (nextCountry: Country) => {
-    const canonical = getTenantCountryFields(nextCountry);
     setStoreCountry(nextCountry);
-    setCountryName(canonical.country);
-    setCurrency(canonical.currency);
   };
 
   // Handle Business Form Save
@@ -242,8 +234,6 @@ export default function SettingsPage() {
         const resolvedSaved = resolveCountry(savedTenant);
         const canonicalSaved = getTenantCountryFields(resolvedSaved);
         setStoreCountry(resolvedSaved);
-        setCountryName(canonicalSaved.country);
-        setCurrency(canonicalSaved.currency);
         setPhone(stripDialCode(savedTenant.phone || '', resolvedSaved));
         if (data) {
           setData({

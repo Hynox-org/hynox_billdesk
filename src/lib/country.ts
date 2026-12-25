@@ -511,6 +511,16 @@ export function getCurrencySymbol(
   return resolveCountry(input).currency;
 }
 
+const GST_COUNTRIES = new Set(['IN', 'SG', 'AU', 'NZ', 'CA']);
+
+/**
+ * Returns a sensible generic default tax label when a store has not set one.
+ */
+export function getDefaultTaxLabel(countryOrCode?: Country | string | null): string {
+  const country = resolveCountry(countryOrCode);
+  return GST_COUNTRIES.has(country.code) ? 'GST' : 'Tax';
+}
+
 /**
  * Returns the canonical tenant fields to persist in Supabase for a chosen country.
  */

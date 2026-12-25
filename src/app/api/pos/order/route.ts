@@ -2,17 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUserAndTenant } from '@/lib/auth';
 import { fromSupabase } from '@/lib/supabase-mappers';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
-import { getDialDigits, normalizePhoneForWhatsApp, resolveCountry } from '@/lib/country';
+import { getDefaultTaxLabel, getDialDigits, normalizePhoneForWhatsApp, resolveCountry } from '@/lib/country';
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await getAuthenticatedUserAndTenant();
     if (!auth?.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (auth.trialInfo?.isExpired) {
+      const isPaidPlan = auth.trialInfo.isPro;
       return NextResponse.json(
         {
-          error: 'TRIAL_EXPIRED',
-          message: 'Your 15-day free trial has expired. Point-of-Sale order creation is locked. Please upgrade to Pro.',
+          error: isPaidPlan ? 'SUBSCRIPTION_EXPIRED' : 'TRIAL_EXPIRED',
+          message: isPaidPlan
+            ? 'Your subscription has expired. Point-of-Sale order creation is locked. Please renew your plan.'
+            : 'Your 15-day free trial has expired. Point-of-Sale order creation is locked. Please upgrade to Pro.',
         },
         { status: 403 }
       );
@@ -45,7 +48,9 @@ export async function POST(req: NextRequest) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: error.message.includes('TRIAL_EXPIRED') ? 403 : 400 });
+      const isExpiredError =
+        error.message.includes('TRIAL_EXPIRED') || error.message.includes('SUBSCRIPTION_EXPIRED');
+      return NextResponse.json({ error: error.message }, { status: isExpiredError ? 403 : 400 });
     }
 
     // Determine exact tax and totals from checkout request
@@ -60,7 +65,7 @@ export async function POST(req: NextRequest) {
       body.taxRate !== undefined
         ? Math.max(0, Number(body.taxRate) || 0)
         : Number(row.tax_rate ?? auth.tenant.defaultTaxRate ?? 18);
-    const taxName = body.taxName || row.tax_name || auth.tenant.defaultTaxName || 'GST';
+    const taxName = body.taxName || row.tax_name || auth.tenant.defaultTaxName || getDefaultTaxLabel(tenantCountry);
 
     const subtotal = Number(row.subtotal || 0);
     const discount = Number(row.discount || 0);
@@ -89,7 +94,7 @@ export async function POST(req: NextRequest) {
     const orderNumber = (row.order_number || '').replace(/^INV-/i, 'ORD-');
 
     // Persist exact checkout tax configuration, canonical currency, normalized customer phone, and ORD- order number into Supabase orders table
-    const { data: updatedRow } = await auth.supabase
+    const { data: updatedRow, error: updateError } = await auth.supabase
       .from('orders')
       .update({
         order_number: orderNumber,
@@ -105,6 +110,13 @@ export async function POST(req: NextRequest) {
       .eq('id', row.id)
       .select()
       .maybeSingle();
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: `Order created but failed to finalize totals/currency: ${updateError.message}` },
+        { status: 500 }
+      );
+    }
 
     const finalRow = updatedRow || {
       ...row,

@@ -1,9 +1,23 @@
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { cookies } from 'next/headers';
 import { ACCESS_COOKIE, REFRESH_COOKIE, createPublicClient, createUserClient, throwIfError } from './supabase';
 import { fromSupabase } from './supabase-mappers';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'whatsapp_saas_default_secret_key_change_me';
+const globalForAuth = globalThis as typeof globalThis & { __hynoxDevJwtSecret?: string };
+
+function getJwtSecret(): string {
+  const configured = process.env.JWT_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable must be configured in production');
+  }
+  if (!globalForAuth.__hynoxDevJwtSecret) {
+    globalForAuth.__hynoxDevJwtSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return globalForAuth.__hynoxDevJwtSecret;
+}
+
 const COOKIE_NAME = 'wa_saas_token';
 
 export interface AuthSession {
@@ -33,11 +47,11 @@ export interface TenantTrialInfo {
 }
 
 export function signAuthToken(payload: AuthSession): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '15d' });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: '15d' });
 }
 
 export function verifyAuthToken(token: string): AuthSession | null {
-  try { return jwt.verify(token, JWT_SECRET) as AuthSession; } catch { return null; }
+  try { return jwt.verify(token, getJwtSecret()) as AuthSession; } catch { return null; }
 }
 
 export async function getSession(): Promise<AuthSession | null> {
@@ -110,6 +124,29 @@ export async function getAuthenticatedUserAndTenant() {
   };
 
   return { session: currentSession, user, tenant, trialInfo, supabase: auth.client };
+}
+
+export async function isAuthorizedForReceipt(
+  auth: NonNullable<Awaited<ReturnType<typeof getAuthenticatedUserAndTenant>>>,
+  orderNumber: string
+): Promise<boolean> {
+  if (auth.user.role === 'SUPER_ADMIN') return true;
+  if (!auth.tenant || !orderNumber?.trim()) return false;
+  const clean = orderNumber.trim();
+  const candidates = [clean];
+  if (clean.toUpperCase().startsWith('ORD-')) {
+    candidates.push(clean.replace(/^ORD-/i, 'INV-'));
+  } else if (clean.toUpperCase().startsWith('INV-')) {
+    candidates.push(clean.replace(/^INV-/i, 'ORD-'));
+  }
+  const { data, error } = await auth.supabase
+    .from('orders')
+    .select('id')
+    .eq('tenant_id', auth.tenant.id)
+    .in('order_number', candidates)
+    .limit(1)
+    .maybeSingle();
+  return !error && Boolean(data?.id);
 }
 
 export function authCookieOptions(maxAge: number) {

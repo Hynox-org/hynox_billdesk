@@ -18,7 +18,18 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await getAuthenticatedUserAndTenant();
   if (!auth?.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (auth.trialInfo?.isExpired) return NextResponse.json({ error: 'TRIAL_EXPIRED', message: 'Your 15-day free trial has expired. Contact support to upgrade.' }, { status: 403 });
+  if (auth.trialInfo?.isExpired) {
+    const isPaid = auth.trialInfo.isPro;
+    return NextResponse.json(
+      {
+        error: isPaid ? 'SUBSCRIPTION_EXPIRED' : 'TRIAL_EXPIRED',
+        message: isPaid
+          ? 'Your subscription has expired. Please renew your plan.'
+          : 'Your 15-day free trial has expired. Contact support to upgrade.',
+      },
+      { status: 403 }
+    );
+  }
   const body = await req.json();
   const categoryId = typeof body.categoryId === 'object' ? body.categoryId?._id || body.categoryId?.id : body.categoryId;
   if (!categoryId || !body.name || body.price === undefined) return NextResponse.json({ error: 'Category, Product Name, and Price are required' }, { status: 400 });
@@ -43,7 +54,16 @@ export async function POST(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const auth = await getAuthenticatedUserAndTenant();
   if (!auth?.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (auth.trialInfo?.isExpired) return NextResponse.json({ error: 'TRIAL_EXPIRED', message: 'Trial expired. Cannot modify products.' }, { status: 403 });
+  if (auth.trialInfo?.isExpired) {
+    const isPaid = auth.trialInfo.isPro;
+    return NextResponse.json(
+      {
+        error: isPaid ? 'SUBSCRIPTION_EXPIRED' : 'TRIAL_EXPIRED',
+        message: isPaid ? 'Subscription expired. Cannot modify products.' : 'Trial expired. Cannot modify products.',
+      },
+      { status: 403 }
+    );
+  }
   const body = await req.json();
   if (!body.id) return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
   const allowed = ['categoryId','name','description','price','sku','isAvailable','trackStock','stockQuantity','imageUrl'];
@@ -66,7 +86,16 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await getAuthenticatedUserAndTenant();
   if (!auth?.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (auth.trialInfo?.isExpired) return NextResponse.json({ error: 'TRIAL_EXPIRED', message: 'Trial expired. Cannot delete products.' }, { status: 403 });
+  if (auth.trialInfo?.isExpired) {
+    const isPaid = auth.trialInfo.isPro;
+    return NextResponse.json(
+      {
+        error: isPaid ? 'SUBSCRIPTION_EXPIRED' : 'TRIAL_EXPIRED',
+        message: isPaid ? 'Subscription expired. Cannot delete products.' : 'Trial expired. Cannot delete products.',
+      },
+      { status: 403 }
+    );
+  }
   const id = new URL(req.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
   const { error } = await auth.supabase.from('products').delete().eq('id', id);

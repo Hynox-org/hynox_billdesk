@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getAuthenticatedUserAndTenant } from '@/lib/auth';
 import { sendEmail, buildBrandedEmailHtml } from '@/lib/email';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await getAuthenticatedUserAndTenant();
+    if (!auth || auth.user.role !== 'SUPER_ADMIN') {
+      return NextResponse.json({ error: 'Super Admin access required' }, { status: 403 });
+    }
     const body = await req.json().catch(() => ({}));
     const { to } = body;
 

@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { getAuthenticatedUserAndTenant } from '@/lib/auth';
+import { getAuthenticatedUserAndTenant, isAuthorizedForReceipt } from '@/lib/auth';
 import { getPublicReceiptByIdentifier } from '@/lib/supabase';
 import ReceiptView, { ReceiptItemData } from '../../[orderNumber]/ReceiptView';
 import ReceiptUnauthorizedView from '@/components/ReceiptUnauthorizedView';
@@ -49,7 +49,7 @@ export default async function SupabaseReceiptPage({ params }: ReceiptPageProps) 
 
   // Security Gate: Only authenticated store owners and staff can view the interactive receipt actions
   const auth = await getAuthenticatedUserAndTenant();
-  if (!auth?.user) {
+  if (!auth?.user || !(await isAuthorizedForReceipt(auth, displayOrderNumber))) {
     return <ReceiptUnauthorizedView orderNumber={displayOrderNumber} pdfUrl={pdfUrl} />;
   }
   const orderCountry = resolveCountry({

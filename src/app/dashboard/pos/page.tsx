@@ -33,6 +33,7 @@ import {
   DEFAULT_COUNTRY,
   DEFAULT_CURRENCY,
   formatInternationalPhone,
+  getDefaultTaxLabel,
   getDialDigits,
   resolveCountry,
   stripDialCode,
@@ -172,7 +173,7 @@ export default function OrderCreationPage() {
             setCustomerCountry(resolvedTenantCountry);
             setCurrency(resolvedTenantCountry.currency);
             const tRate = authData.tenant.defaultTaxRate !== undefined ? authData.tenant.defaultTaxRate : 18;
-            const tName = authData.tenant.defaultTaxName || 'GST';
+            const tName = authData.tenant.defaultTaxName || getDefaultTaxLabel(resolvedTenantCountry);
             const checkoutTaxEnabled = Boolean(authData.tenant.enableTaxOnCheckout);
             const defTaxType = authData.tenant.defaultTaxType || 'EXCLUDED';
             setTenantInfo({

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPublicReceiptByIdentifier } from '@/lib/supabase';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
-import { getAuthenticatedUserAndTenant } from '@/lib/auth';
+import { getAuthenticatedUserAndTenant, isAuthorizedForReceipt } from '@/lib/auth';
 import { getDialDigits, resolveCountry } from '@/lib/country';
 
 export async function GET(
@@ -37,6 +37,10 @@ export async function GET(
     const base = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || `${proto}://${host}`).replace(/\/+$/, '');
 
     const displayOrderNumber = order.order_number || clean;
+    const allowed = await isAuthorizedForReceipt(auth, displayOrderNumber);
+    if (!allowed) {
+      return NextResponse.json({ error: 'Forbidden: Receipt belongs to another store' }, { status: 403 });
+    }
     const receiptUrl = `${base}/receipt/${encodeURIComponent(displayOrderNumber)}`;
     const pdfUrl = `${base}/api/receipts/${encodeURIComponent(displayOrderNumber)}/pdf`;
 

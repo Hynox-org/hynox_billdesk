@@ -50,7 +50,7 @@ async function decodeVerifiedSession(token: string): Promise<{ role?: string; ex
   }
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // 1. Allow public routes, static assets, and auth endpoints

@@ -88,11 +88,13 @@ export async function POST(req: NextRequest) {
     // Update order number prefix from INV- to ORD-
     const orderNumber = (row.order_number || '').replace(/^INV-/i, 'ORD-');
 
-    // Persist exact checkout tax configuration and ORD- order number into Supabase orders table
+    // Persist exact checkout tax configuration, canonical currency, normalized customer phone, and ORD- order number into Supabase orders table
     const { data: updatedRow } = await auth.supabase
       .from('orders')
       .update({
         order_number: orderNumber,
+        currency: tenantCountry.currency,
+        customer_phone: normalizedCustomerPhone,
         tax: finalTax,
         tax_rate: taxRate,
         tax_name: taxName,
@@ -107,6 +109,8 @@ export async function POST(req: NextRequest) {
     const finalRow = updatedRow || {
       ...row,
       order_number: orderNumber,
+      currency: tenantCountry.currency,
+      customer_phone: normalizedCustomerPhone,
       tax: finalTax,
       tax_rate: taxRate,
       tax_name: taxName,
@@ -129,7 +133,7 @@ export async function POST(req: NextRequest) {
       businessType: auth.tenant.businessType || '',
       businessPhone: auth.tenant.phone,
       businessAddress: auth.tenant.address,
-      currency: order.currency || tenantCountry.currency,
+      currency: tenantCountry.currency,
       country: tenantCountry.code,
       orderNumber: order.orderNumber,
       customerName: order.customerName,

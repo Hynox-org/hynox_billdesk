@@ -237,37 +237,26 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(result.error || 'Failed to update business details');
 
       setBusinessFeedback({ type: 'success', text: 'Business profile and receipt visibility settings updated successfully!' });
-      // Update local state
-      if (data) {
-        setData({
-          ...data,
-          tenant: {
-            ...data.tenant,
-            businessName,
-            businessType,
-            phone,
-            address,
-            location,
-            city,
-            province,
-            provinceCode,
-            zip,
-            country: canonical.country,
-            countryCode: canonical.countryCode,
-            defaultEmployee,
-            defaultTaxName,
-            defaultTaxRate: Number(defaultTaxRate) || 0,
-            defaultTax2Name,
-            deviceId,
-            currency: canonical.currency,
-            gstNumber,
-            showGstOnReceipt,
-            enableTaxOnCheckout,
-            defaultTaxType,
-            googleProfileUrl,
-            showGoogleReviewOnReceipt,
-          },
-        });
+      const savedTenant = result.tenant;
+      if (savedTenant) {
+        const resolvedSaved = resolveCountry(savedTenant);
+        const canonicalSaved = getTenantCountryFields(resolvedSaved);
+        setStoreCountry(resolvedSaved);
+        setCountryName(canonicalSaved.country);
+        setCurrency(canonicalSaved.currency);
+        setPhone(stripDialCode(savedTenant.phone || '', resolvedSaved));
+        if (data) {
+          setData({
+            ...data,
+            tenant: {
+              ...data.tenant,
+              ...savedTenant,
+              country: canonicalSaved.country,
+              countryCode: canonicalSaved.countryCode,
+              currency: canonicalSaved.currency,
+            },
+          });
+        }
       }
     } catch (err: any) {
       setBusinessFeedback({ type: 'error', text: err.message || 'Error updating business settings' });

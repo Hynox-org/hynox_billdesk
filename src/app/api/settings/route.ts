@@ -17,7 +17,15 @@ export async function PUT(req: NextRequest) {
     const auth = await getAuthenticatedUserAndTenant();
     if (!auth?.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
-    if (body.fullName?.trim()) await auth.supabase.from('profiles').update({ full_name: body.fullName.trim() }).eq('id', auth.user.id);
+    if (body.fullName?.trim()) {
+      const { error: profileUpdateError } = await auth.supabase
+        .from('profiles')
+        .update({ full_name: body.fullName.trim() })
+        .eq('id', auth.user.id);
+      if (profileUpdateError) {
+        return NextResponse.json({ error: profileUpdateError.message || 'Failed to update profile name' }, { status: 400 });
+      }
+    }
     const allowed = ['businessName','businessType','phone','address','currency','location','city','province','provinceCode','zip','country','countryCode',
       'defaultEmployee','defaultTaxName','defaultTaxRate','defaultTax2Name','deviceId','gstNumber','showGstOnReceipt','enableTaxOnCheckout',
       'defaultTaxType','googleProfileUrl','showGoogleReviewOnReceipt'];
@@ -39,11 +47,25 @@ export async function PUT(req: NextRequest) {
       rawUpdates.phone = formatInternationalPhone(String(rawUpdates.phone), resolveCountry(auth.tenant));
     }
     const changes = toSupabase(rawUpdates);
-    if (Object.keys(changes).length) await auth.supabase.from('tenants').update(changes).eq('id', auth.tenant.id);
-    const [{ data: userRow }, { data: tenantRow }] = await Promise.all([
-      auth.supabase.from('profiles').select('*').eq('id', auth.user.id).single(), auth.supabase.from('tenants').select('*').eq('id', auth.tenant.id).single(),
+    if (Object.keys(changes).length) {
+      const { error: tenantUpdateError } = await auth.supabase
+        .from('tenants')
+        .update(changes)
+        .eq('id', auth.tenant.id);
+      if (tenantUpdateError) {
+        return NextResponse.json({ error: tenantUpdateError.message || 'Failed to update business settings' }, { status: 400 });
+      }
+    }
+    const [{ data: userRow, error: userFetchError }, { data: tenantRow, error: tenantFetchError }] = await Promise.all([
+      auth.supabase.from('profiles').select('*').eq('id', auth.user.id).single(),
+      auth.supabase.from('tenants').select('*').eq('id', auth.tenant.id).single(),
     ]);
-    const user: any = fromSupabase(userRow); const tenant: any = fromSupabase(tenantRow);
+    if (userFetchError || tenantFetchError) {
+      return NextResponse.json({ error: userFetchError?.message || tenantFetchError?.message || 'Failed to reload updated settings' }, { status: 500 });
+    }
+    const user: any = fromSupabase(userRow);
+    const rawTenant: any = fromSupabase(tenantRow);
+    const tenant: any = { ...rawTenant, ...getTenantCountryFields(resolveCountry(rawTenant)) };
     const token = signAuthToken({ userId: user.id, email: user.email, fullName: user.fullName,
       role: user.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'VENDOR', tenantId: tenant.id, businessName: tenant.businessName });
     const response = NextResponse.json({ success: true, message: 'Business and personal profile saved successfully', user, tenant });

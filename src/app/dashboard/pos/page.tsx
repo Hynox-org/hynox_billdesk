@@ -36,6 +36,7 @@ import {
   getDialDigits,
   resolveCountry,
   stripDialCode,
+  validateNationalPhone,
 } from '@/lib/country';
 
 interface Category {
@@ -349,13 +350,16 @@ export default function OrderCreationPage() {
       return;
     }
 
-    const subscriberDigits = stripDialCode(customerPhone, customerCountry);
+    const check = validateNationalPhone(customerPhone, customerCountry);
 
-    if (!subscriberDigits || subscriberDigits.length < 5) {
-      setOrderError(`Please enter a valid customer WhatsApp number for ${customerCountry.name} (${customerCountry.dialCode}).`);
+    if (!check.valid) {
+      setOrderError(
+        `Please enter a valid ${check.expectedLabel}-digit WhatsApp number for ${customerCountry.name} (${customerCountry.dialCode}).`
+      );
       return;
     }
 
+    const subscriberDigits = check.subscriber;
     const fullInternationalPhone = formatInternationalPhone(subscriberDigits, customerCountry);
 
     setOrderError(null);

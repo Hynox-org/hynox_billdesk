@@ -1,55 +1,58 @@
 export interface Country {
-  code: string;         // ISO 3166-1 alpha-2 e.g. 'IN', 'US'
-  name: string;         // Full name e.g. 'India'
-  dialCode: string;     // Phone prefix e.g. '+91'
-  currency: string;     // Display currency symbol e.g. '₹'
-  currencyCode: string; // ISO 4217 code e.g. 'INR'
-  pdfCurrency: string;  // WinAnsi-safe label for standard PDF fonts e.g. 'Rs.'
+  code: string;               // ISO 3166-1 alpha-2 e.g. 'IN', 'US'
+  name: string;               // Full name e.g. 'India'
+  dialCode: string;           // Phone prefix e.g. '+91'
+  currency: string;           // Display currency symbol e.g. '₹'
+  currencyCode: string;       // ISO 4217 code e.g. 'INR'
+  pdfCurrency: string;        // WinAnsi-safe label for standard PDF fonts e.g. 'Rs.'
+  nationalLengths: number[];  // Valid national significant number lengths (excluding trunk 0 & dial code)
+  stripTrunkZero?: boolean;   // Strip leading domestic trunk '0' when normalizing (default true; false for IT)
 }
 
 export const COUNTRIES: Country[] = [
-  { code: 'IN', name: 'India', dialCode: '+91', currency: '₹', currencyCode: 'INR', pdfCurrency: 'Rs.' },
-  { code: 'US', name: 'United States', dialCode: '+1', currency: '$', currencyCode: 'USD', pdfCurrency: '$' },
-  { code: 'GB', name: 'United Kingdom', dialCode: '+44', currency: '£', currencyCode: 'GBP', pdfCurrency: '£' },
-  { code: 'AE', name: 'United Arab Emirates', dialCode: '+971', currency: 'AED', currencyCode: 'AED', pdfCurrency: 'AED' },
-  { code: 'CA', name: 'Canada', dialCode: '+1', currency: 'CA$', currencyCode: 'CAD', pdfCurrency: 'CA$' },
-  { code: 'AU', name: 'Australia', dialCode: '+61', currency: 'A$', currencyCode: 'AUD', pdfCurrency: 'A$' },
-  { code: 'SG', name: 'Singapore', dialCode: '+65', currency: 'S$', currencyCode: 'SGD', pdfCurrency: 'S$' },
-  { code: 'SA', name: 'Saudi Arabia', dialCode: '+966', currency: 'SAR', currencyCode: 'SAR', pdfCurrency: 'SAR' },
-  { code: 'QA', name: 'Qatar', dialCode: '+974', currency: 'QAR', currencyCode: 'QAR', pdfCurrency: 'QAR' },
-  { code: 'KW', name: 'Kuwait', dialCode: '+965', currency: 'KWD', currencyCode: 'KWD', pdfCurrency: 'KWD' },
-  { code: 'OM', name: 'Oman', dialCode: '+968', currency: 'OMR', currencyCode: 'OMR', pdfCurrency: 'OMR' },
-  { code: 'BH', name: 'Bahrain', dialCode: '+973', currency: 'BHD', currencyCode: 'BHD', pdfCurrency: 'BHD' },
-  { code: 'MY', name: 'Malaysia', dialCode: '+60', currency: 'RM', currencyCode: 'MYR', pdfCurrency: 'RM' },
-  { code: 'ID', name: 'Indonesia', dialCode: '+62', currency: 'Rp', currencyCode: 'IDR', pdfCurrency: 'Rp' },
-  { code: 'PH', name: 'Philippines', dialCode: '+63', currency: '₱', currencyCode: 'PHP', pdfCurrency: 'PHP' },
-  { code: 'TH', name: 'Thailand', dialCode: '+66', currency: '฿', currencyCode: 'THB', pdfCurrency: 'THB' },
-  { code: 'VN', name: 'Vietnam', dialCode: '+84', currency: '₫', currencyCode: 'VND', pdfCurrency: 'VND' },
-  { code: 'PK', name: 'Pakistan', dialCode: '+92', currency: 'PKR', currencyCode: 'PKR', pdfCurrency: 'PKR' },
-  { code: 'BD', name: 'Bangladesh', dialCode: '+880', currency: '৳', currencyCode: 'BDT', pdfCurrency: 'BDT' },
-  { code: 'LK', name: 'Sri Lanka', dialCode: '+94', currency: 'LKR', currencyCode: 'LKR', pdfCurrency: 'LKR' },
-  { code: 'NP', name: 'Nepal', dialCode: '+977', currency: 'NPR', currencyCode: 'NPR', pdfCurrency: 'NPR' },
-  { code: 'DE', name: 'Germany', dialCode: '+49', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR' },
-  { code: 'FR', name: 'France', dialCode: '+33', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR' },
-  { code: 'IT', name: 'Italy', dialCode: '+39', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR' },
-  { code: 'ES', name: 'Spain', dialCode: '+34', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR' },
-  { code: 'NL', name: 'Netherlands', dialCode: '+31', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR' },
-  { code: 'CH', name: 'Switzerland', dialCode: '+41', currency: 'CHF', currencyCode: 'CHF', pdfCurrency: 'CHF' },
-  { code: 'IE', name: 'Ireland', dialCode: '+353', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR' },
-  { code: 'SE', name: 'Sweden', dialCode: '+46', currency: 'kr', currencyCode: 'SEK', pdfCurrency: 'SEK' },
-  { code: 'NO', name: 'Norway', dialCode: '+47', currency: 'kr', currencyCode: 'NOK', pdfCurrency: 'NOK' },
-  { code: 'DK', name: 'Denmark', dialCode: '+45', currency: 'kr', currencyCode: 'DKK', pdfCurrency: 'DKK' },
-  { code: 'PL', name: 'Poland', dialCode: '+48', currency: 'zł', currencyCode: 'PLN', pdfCurrency: 'PLN' },
-  { code: 'TR', name: 'Turkey', dialCode: '+90', currency: '₺', currencyCode: 'TRY', pdfCurrency: 'TRY' },
-  { code: 'ZA', name: 'South Africa', dialCode: '+27', currency: 'R', currencyCode: 'ZAR', pdfCurrency: 'R' },
-  { code: 'NG', name: 'Nigeria', dialCode: '+234', currency: '₦', currencyCode: 'NGN', pdfCurrency: 'NGN' },
-  { code: 'KE', name: 'Kenya', dialCode: '+254', currency: 'KSh', currencyCode: 'KES', pdfCurrency: 'KSh' },
-  { code: 'EG', name: 'Egypt', dialCode: '+20', currency: 'E£', currencyCode: 'EGP', pdfCurrency: 'EGP' },
-  { code: 'BR', name: 'Brazil', dialCode: '+55', currency: 'R$', currencyCode: 'BRL', pdfCurrency: 'R$' },
-  { code: 'MX', name: 'Mexico', dialCode: '+52', currency: 'MX$', currencyCode: 'MXN', pdfCurrency: 'MX$' },
-  { code: 'NZ', name: 'New Zealand', dialCode: '+64', currency: 'NZ$', currencyCode: 'NZD', pdfCurrency: 'NZ$' },
-  { code: 'JP', name: 'Japan', dialCode: '+81', currency: '¥', currencyCode: 'JPY', pdfCurrency: 'JPY' },
-  { code: 'KR', name: 'South Korea', dialCode: '+82', currency: '₩', currencyCode: 'KRW', pdfCurrency: 'KRW' },
+  { code: 'IN', name: 'India', dialCode: '+91', currency: '₹', currencyCode: 'INR', pdfCurrency: 'Rs.', nationalLengths: [10] },
+  { code: 'US', name: 'United States', dialCode: '+1', currency: '$', currencyCode: 'USD', pdfCurrency: '$', nationalLengths: [10] },
+  { code: 'GB', name: 'United Kingdom', dialCode: '+44', currency: '£', currencyCode: 'GBP', pdfCurrency: '£', nationalLengths: [9, 10] },
+  { code: 'AE', name: 'United Arab Emirates', dialCode: '+971', currency: 'AED', currencyCode: 'AED', pdfCurrency: 'AED', nationalLengths: [8, 9] },
+  { code: 'CA', name: 'Canada', dialCode: '+1', currency: 'CA$', currencyCode: 'CAD', pdfCurrency: 'CA$', nationalLengths: [10] },
+  { code: 'AU', name: 'Australia', dialCode: '+61', currency: 'A$', currencyCode: 'AUD', pdfCurrency: 'A$', nationalLengths: [9] },
+  { code: 'SG', name: 'Singapore', dialCode: '+65', currency: 'S$', currencyCode: 'SGD', pdfCurrency: 'S$', nationalLengths: [8] },
+  { code: 'SA', name: 'Saudi Arabia', dialCode: '+966', currency: 'SAR', currencyCode: 'SAR', pdfCurrency: 'SAR', nationalLengths: [9] },
+  { code: 'QA', name: 'Qatar', dialCode: '+974', currency: 'QAR', currencyCode: 'QAR', pdfCurrency: 'QAR', nationalLengths: [8] },
+  { code: 'KW', name: 'Kuwait', dialCode: '+965', currency: 'KWD', currencyCode: 'KWD', pdfCurrency: 'KWD', nationalLengths: [8] },
+  { code: 'OM', name: 'Oman', dialCode: '+968', currency: 'OMR', currencyCode: 'OMR', pdfCurrency: 'OMR', nationalLengths: [8] },
+  { code: 'BH', name: 'Bahrain', dialCode: '+973', currency: 'BHD', currencyCode: 'BHD', pdfCurrency: 'BHD', nationalLengths: [8] },
+  { code: 'MY', name: 'Malaysia', dialCode: '+60', currency: 'RM', currencyCode: 'MYR', pdfCurrency: 'RM', nationalLengths: [8, 9, 10] },
+  { code: 'ID', name: 'Indonesia', dialCode: '+62', currency: 'Rp', currencyCode: 'IDR', pdfCurrency: 'Rp', nationalLengths: [9, 10, 11, 12] },
+  { code: 'PH', name: 'Philippines', dialCode: '+63', currency: '₱', currencyCode: 'PHP', pdfCurrency: 'PHP', nationalLengths: [9, 10] },
+  { code: 'TH', name: 'Thailand', dialCode: '+66', currency: '฿', currencyCode: 'THB', pdfCurrency: 'THB', nationalLengths: [8, 9] },
+  { code: 'VN', name: 'Vietnam', dialCode: '+84', currency: '₫', currencyCode: 'VND', pdfCurrency: 'VND', nationalLengths: [9, 10] },
+  { code: 'PK', name: 'Pakistan', dialCode: '+92', currency: 'PKR', currencyCode: 'PKR', pdfCurrency: 'PKR', nationalLengths: [10] },
+  { code: 'BD', name: 'Bangladesh', dialCode: '+880', currency: '৳', currencyCode: 'BDT', pdfCurrency: 'BDT', nationalLengths: [9, 10] },
+  { code: 'LK', name: 'Sri Lanka', dialCode: '+94', currency: 'LKR', currencyCode: 'LKR', pdfCurrency: 'LKR', nationalLengths: [9] },
+  { code: 'NP', name: 'Nepal', dialCode: '+977', currency: 'NPR', currencyCode: 'NPR', pdfCurrency: 'NPR', nationalLengths: [8, 10] },
+  { code: 'BT', name: 'Bhutan', dialCode: '+975', currency: 'Nu.', currencyCode: 'BTN', pdfCurrency: 'Nu.', nationalLengths: [7, 8] },
+  { code: 'DE', name: 'Germany', dialCode: '+49', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR', nationalLengths: [6, 7, 8, 9, 10, 11] },
+  { code: 'FR', name: 'France', dialCode: '+33', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR', nationalLengths: [9] },
+  { code: 'IT', name: 'Italy', dialCode: '+39', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR', nationalLengths: [9, 10, 11], stripTrunkZero: false },
+  { code: 'ES', name: 'Spain', dialCode: '+34', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR', nationalLengths: [9] },
+  { code: 'NL', name: 'Netherlands', dialCode: '+31', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR', nationalLengths: [9] },
+  { code: 'CH', name: 'Switzerland', dialCode: '+41', currency: 'CHF', currencyCode: 'CHF', pdfCurrency: 'CHF', nationalLengths: [9] },
+  { code: 'IE', name: 'Ireland', dialCode: '+353', currency: '€', currencyCode: 'EUR', pdfCurrency: 'EUR', nationalLengths: [7, 8, 9] },
+  { code: 'SE', name: 'Sweden', dialCode: '+46', currency: 'kr', currencyCode: 'SEK', pdfCurrency: 'SEK', nationalLengths: [7, 8, 9, 10] },
+  { code: 'NO', name: 'Norway', dialCode: '+47', currency: 'kr', currencyCode: 'NOK', pdfCurrency: 'NOK', nationalLengths: [8] },
+  { code: 'DK', name: 'Denmark', dialCode: '+45', currency: 'kr', currencyCode: 'DKK', pdfCurrency: 'DKK', nationalLengths: [8] },
+  { code: 'PL', name: 'Poland', dialCode: '+48', currency: 'zł', currencyCode: 'PLN', pdfCurrency: 'PLN', nationalLengths: [9] },
+  { code: 'TR', name: 'Turkey', dialCode: '+90', currency: '₺', currencyCode: 'TRY', pdfCurrency: 'TRY', nationalLengths: [10] },
+  { code: 'ZA', name: 'South Africa', dialCode: '+27', currency: 'R', currencyCode: 'ZAR', pdfCurrency: 'R', nationalLengths: [9] },
+  { code: 'NG', name: 'Nigeria', dialCode: '+234', currency: '₦', currencyCode: 'NGN', pdfCurrency: 'NGN', nationalLengths: [10] },
+  { code: 'KE', name: 'Kenya', dialCode: '+254', currency: 'KSh', currencyCode: 'KES', pdfCurrency: 'KSh', nationalLengths: [9] },
+  { code: 'EG', name: 'Egypt', dialCode: '+20', currency: 'E£', currencyCode: 'EGP', pdfCurrency: 'EGP', nationalLengths: [9, 10] },
+  { code: 'BR', name: 'Brazil', dialCode: '+55', currency: 'R$', currencyCode: 'BRL', pdfCurrency: 'R$', nationalLengths: [10, 11] },
+  { code: 'MX', name: 'Mexico', dialCode: '+52', currency: 'MX$', currencyCode: 'MXN', pdfCurrency: 'MX$', nationalLengths: [10] },
+  { code: 'NZ', name: 'New Zealand', dialCode: '+64', currency: 'NZ$', currencyCode: 'NZD', pdfCurrency: 'NZ$', nationalLengths: [8, 9, 10] },
+  { code: 'JP', name: 'Japan', dialCode: '+81', currency: '¥', currencyCode: 'JPY', pdfCurrency: 'JPY', nationalLengths: [9, 10] },
+  { code: 'KR', name: 'South Korea', dialCode: '+82', currency: '₩', currencyCode: 'KRW', pdfCurrency: 'KRW', nationalLengths: [9, 10] },
 ];
 
 export const DEFAULT_COUNTRY: Country = COUNTRIES[0]; // India (+91, ₹, INR)
@@ -93,6 +96,7 @@ const TIMEZONE_TO_COUNTRY: Record<string, string> = {
   'Asia/Dhaka': 'BD',
   'Asia/Colombo': 'LK',
   'Asia/Kathmandu': 'NP',
+  'Asia/Thimphu': 'BT',
   'Europe/Berlin': 'DE',
   'Europe/Paris': 'FR',
   'Europe/Rome': 'IT',
@@ -227,50 +231,109 @@ export function resolveCountry(
   return DEFAULT_COUNTRY;
 }
 
+function stripDomesticTrunkZero(digits: string, country: Country): string {
+  if (country.stripTrunkZero === false) return digits;
+  return digits.replace(/^0+/, '');
+}
+
 /**
  * Strips the leading country dial code from a raw phone input/stored number
- * when it is clearly prefixed (starts with '+', or has more than 10 digits).
+ * using per-country nationalLengths so short-number countries (SG, DK, NO, BT)
+ * are handled accurately without stripping valid local prefixes.
+ * Set `{ stripTrunk: true }` on submit/normalization to also drop domestic trunk '0'.
  */
 export function stripDialCode(
   phone: string | null | undefined,
-  countryOrDialCode?: Country | string | null
+  countryOrDialCode?: Country | string | null,
+  options?: { stripTrunk?: boolean }
 ): string {
   if (!phone) return '';
   const raw = String(phone).trim();
-  const hadPlus = raw.startsWith('+');
-  const digits = raw.replace(/\D/g, '');
+  const hasPlus = raw.startsWith('+');
+  let digits = raw.replace(/\D/g, '');
   if (!digits) return '';
-  const dialDigits = getDialDigits(countryOrDialCode);
-  if (
-    dialDigits &&
-    digits.startsWith(dialDigits) &&
-    digits.length > dialDigits.length &&
-    (hadPlus || digits.length > 10)
-  ) {
-    return digits.slice(dialDigits.length);
+
+  const hasIntlPrefix = hasPlus || (digits.startsWith('00') && digits.length > 4);
+  if (!hasPlus && digits.startsWith('00') && digits.length > 4) {
+    digits = digits.slice(2);
   }
+
+  const country = resolveCountry(countryOrDialCode);
+  const dialDigits = getDialDigits(country);
+
+  if (dialDigits && digits.startsWith(dialDigits) && digits.length > dialDigits.length) {
+    const afterDial = digits.slice(dialDigits.length);
+    const afterDialNoZero = stripDomesticTrunkZero(afterDial, country);
+    const isExactPrefixed =
+      country.nationalLengths.includes(afterDial.length) &&
+      !country.nationalLengths.includes(digits.length);
+    const isExactPrefixedWithZero =
+      country.stripTrunkZero !== false &&
+      afterDial.startsWith('0') &&
+      country.nationalLengths.includes(afterDialNoZero.length) &&
+      !country.nationalLengths.includes(digits.length);
+
+    if (hasIntlPrefix || isExactPrefixed || isExactPrefixedWithZero) {
+      digits = options?.stripTrunk ? afterDialNoZero : afterDial;
+    }
+  }
+
+  if (options?.stripTrunk) {
+    digits = stripDomesticTrunkZero(digits, country);
+  }
+
   return digits;
 }
 
 /**
- * Combines a country dial code with a subscriber phone number into clean digits
- * suitable for storing in the database and passing to WhatsApp.
+ * Validates a subscriber phone number against the country's nationalLengths.
+ */
+export function validateNationalPhone(
+  phone: string | null | undefined,
+  countryOrDialCode?: Country | string | null
+): {
+  valid: boolean;
+  subscriber: string;
+  minLen: number;
+  maxLen: number;
+  expectedLabel: string;
+} {
+  const country = resolveCountry(countryOrDialCode);
+  const subscriber = stripDialCode(phone, country, { stripTrunk: true });
+  const minLen = Math.min(...country.nationalLengths);
+  const maxLen = Math.max(...country.nationalLengths);
+  const expectedLabel = minLen === maxLen ? `${minLen}` : `${minLen}-${maxLen}`;
+  return {
+    valid: country.nationalLengths.includes(subscriber.length),
+    subscriber,
+    minLen,
+    maxLen,
+    expectedLabel,
+  };
+}
+
+/**
+ * Combines a country dial code with a subscriber phone number into clean E.164 digits
+ * (no '+', trunk '0' stripped except where required like Italy landlines).
  */
 export function formatInternationalPhone(
   phone: string | null | undefined,
   countryOrDialCode?: Country | string | null
 ): string {
   if (!phone) return '';
-  const dialDigits = getDialDigits(countryOrDialCode);
-  const subscriber = stripDialCode(phone, countryOrDialCode);
+  const country = resolveCountry(countryOrDialCode);
+  const dialDigits = getDialDigits(country);
+  const subscriber = stripDialCode(phone, country, { stripTrunk: true });
   return subscriber ? `${dialDigits}${subscriber}` : '';
 }
 
 /**
- * Normalizes any phone number into digits-only international format for wa.me links.
- * - Preserves explicit '+' international numbers and numbers > 10 digits.
- * - Strips '00' international dialing prefix.
- * - Prepends the resolved country's dial code for local numbers (<= 10 digits).
+ * Normalizes any phone number into digits-only E.164 format for wa.me links.
+ * - Handles explicit '+' and '00' international prefixes (stripping erroneous trunk '0' after dial code).
+ * - Uses per-country nationalLengths so 8-digit countries with 2-digit dial codes (SG, DK, NO)
+ *   are NOT double-prefixed, and 11-digit local numbers (ID, DE) DO receive their dial code.
+ * - Strips domestic trunk '0' (except where stripTrunkZero === false, e.g. Italy).
+ * - Preserves foreign international numbers longer than max national length unchanged.
  */
 export function normalizePhoneForWhatsApp(
   phone: string | null | undefined,
@@ -282,17 +345,65 @@ export function normalizePhoneForWhatsApp(
   let digits = raw.replace(/\D/g, '');
   if (!digits) return '';
 
+  const country = resolveCountry(countryOrDialCode);
+  const dialDigits = getDialDigits(country);
+  const maxNationalLen = Math.max(...country.nationalLengths);
+
   if (digits.startsWith('00') && digits.length > 4) {
     digits = digits.slice(2);
+    if (digits.startsWith(dialDigits) && country.stripTrunkZero !== false) {
+      const after = digits.slice(dialDigits.length);
+      if (after.startsWith('0') && country.nationalLengths.includes(stripDomesticTrunkZero(after, country).length)) {
+        return `${dialDigits}${stripDomesticTrunkZero(after, country)}`;
+      }
+    }
     return digits;
   }
 
-  if (hasPlus || digits.length > 10) {
+  if (hasPlus) {
+    if (digits.startsWith(dialDigits) && country.stripTrunkZero !== false) {
+      const after = digits.slice(dialDigits.length);
+      if (after.startsWith('0') && country.nationalLengths.includes(stripDomesticTrunkZero(after, country).length)) {
+        return `${dialDigits}${stripDomesticTrunkZero(after, country)}`;
+      }
+    }
     return digits;
   }
 
-  const dialDigits = getDialDigits(countryOrDialCode);
-  return `${dialDigits}${digits}`;
+  // Already prefixed with this country's dial code (including SG/DK/NO 10-digit totals and erroneous trunk 0)
+  if (digits.startsWith(dialDigits) && digits.length > dialDigits.length) {
+    const afterDial = digits.slice(dialDigits.length);
+    const afterDialNoZero = stripDomesticTrunkZero(afterDial, country);
+
+    if (
+      country.stripTrunkZero !== false &&
+      afterDial.startsWith('0') &&
+      country.nationalLengths.includes(afterDialNoZero.length) &&
+      !country.nationalLengths.includes(digits.length)
+    ) {
+      return `${dialDigits}${afterDialNoZero}`;
+    }
+
+    if (
+      country.nationalLengths.includes(afterDial.length) &&
+      !country.nationalLengths.includes(digits.length)
+    ) {
+      return digits;
+    }
+  }
+
+  // Local number (with optional domestic trunk '0')
+  const noZero = stripDomesticTrunkZero(digits, country);
+  if (
+    country.nationalLengths.includes(noZero.length) ||
+    country.nationalLengths.includes(digits.length) ||
+    noZero.length <= maxNationalLen
+  ) {
+    return `${dialDigits}${noZero}`;
+  }
+
+  // Likely a foreign international number already containing another country's code
+  return digits;
 }
 
 /**

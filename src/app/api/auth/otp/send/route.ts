@@ -13,6 +13,33 @@ export async function POST(req: NextRequest) {
     const supabase = createPublicClient();
 
     if (type === 'REGISTER') {
+      // Check soft-deleted and existing accounts (including auth.users, profiles, and tenants)
+      try {
+        const { data: emailStatus, error: checkError } = await supabase.rpc(
+          'check_registration_email',
+          { requested_email: normalizedEmail }
+        );
+        if (!checkError && emailStatus) {
+          if (emailStatus === 'SOFT_DELETED') {
+            return NextResponse.json(
+              {
+                error:
+                  'This email belongs to a deleted/deactivated vendor account. Please contact support to restore it.',
+              },
+              { status: 409 }
+            );
+          }
+          if (!isResend && (emailStatus === 'ACTIVE' || emailStatus === 'EXISTS')) {
+            return NextResponse.json(
+              { error: 'An account with this email already exists. Please sign in instead.' },
+              { status: 409 }
+            );
+          }
+        }
+      } catch {
+        // RPC not deployed yet; fall back to Supabase Auth signUp checks below
+      }
+
       if (isResend) {
         const { error: resendError } = await supabase.auth.resend({
           type: 'signup',

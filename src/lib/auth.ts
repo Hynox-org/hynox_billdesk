@@ -31,13 +31,14 @@ export interface AuthSession {
 
 export interface ProfileRecord extends Record<string, any> {
   _id: string; id: string; tenantId?: string; fullName: string; email: string;
-  role: 'SUPER_ADMIN' | 'VENDOR'; isActive: boolean;
+  role: 'SUPER_ADMIN' | 'VENDOR'; isActive: boolean; deletedAt?: string | null;
 }
 
 export interface TenantRecord extends Record<string, any> {
   _id: string; id: string; plan: 'FREE_TRIAL' | 'REGULAR' | 'PREMIUM' | 'PRO';
   status: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED'; trialEndsAt: string; proExpiresAt?: string | null;
   country?: string | null; countryCode?: string | null; country_code?: string | null; currency?: string | null;
+  deletedAt?: string | null;
 }
 
 export interface TenantTrialInfo {
@@ -105,13 +106,14 @@ export async function getAuthenticatedUserAndTenant() {
     .eq('id', auth.user.id)
     .single();
 
-  if (profileError || !profileRow || !profileRow.is_active) return null;
+  if (profileError || !profileRow || !profileRow.is_active || profileRow.deleted_at) return null;
   const user = fromSupabase<ProfileRecord>(profileRow)!;
   let tenant: TenantRecord | null = null;
   if (user.tenantId) {
     const { data, error } = await auth.client.from('tenants').select('*').eq('id', user.tenantId).single();
     throwIfError(error);
     tenant = fromSupabase<TenantRecord>(data);
+    if (tenant?.deletedAt && user.role !== 'SUPER_ADMIN') return null;
   }
   const trialInfo = tenant ? computeTrialInfo(tenant) : null;
   const currentSession: AuthSession = session || {

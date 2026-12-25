@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const { data: profileRow, error: profileError } = await supabase.from('profiles').select('*').eq('id', data.user.id).single();
     throwIfError(profileError);
     const user: any = fromSupabase(profileRow);
-    if (!user?.isActive) return NextResponse.json({ error: 'This account has been deactivated. Please contact support.' }, { status: 403 });
+    if (!user?.isActive || user?.deletedAt) return NextResponse.json({ error: 'This account has been deactivated or deleted. Please contact support.' }, { status: 403 });
 
     let tenant: any = null;
     let trialInfo = null;
@@ -25,6 +25,9 @@ export async function POST(req: NextRequest) {
       const { data: tenantRow, error: tenantError } = await supabase.from('tenants').select('*').eq('id', user.tenantId).single();
       throwIfError(tenantError);
       tenant = fromSupabase(tenantRow);
+      if (tenant?.deletedAt && user.role !== 'SUPER_ADMIN') {
+        return NextResponse.json({ error: 'This vendor store has been deleted. Please contact support to restore it.' }, { status: 403 });
+      }
       trialInfo = computeTrialInfo(tenant);
     }
     const role = user.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'VENDOR';

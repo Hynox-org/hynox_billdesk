@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSnackbar } from '@/context/SnackbarContext';
+import { DashboardAuthProvider, type DashboardAuthState } from '@/context/DashboardAuthContext';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -21,71 +22,58 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { resolveCountry } from '@/lib/country';
-
-interface AuthState {
-  user: {
-    id: string;
-    email: string;
-    fullName: string;
-    role: string;
-  };
-  tenant: {
-    id: string;
-    businessName: string;
-    businessType?: string;
-    slug: string;
-    phone: string;
-    currency: string;
-    country?: string;
-    countryCode?: string;
-    plan: string;
-    status: string;
-    daysRemaining: number;
-    isExpired: boolean;
-    isPro: boolean;
-  };
-}
+import { invalidateCatalogCache } from '@/lib/catalogCache';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { showWarning } = useSnackbar();
   const trialToastShownRef = useRef(false);
-  const [auth, setAuth] = useState<AuthState | null>(null);
+  const [auth, setAuth] = useState<DashboardAuthState | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    async function checkAuth() {
-      try {
-        const res = await fetch('/api/auth/me');
-        if (!res.ok) {
-          router.push('/login');
-          return;
-        }
-        const data = await res.json();
-        if (data.user.role === 'SUPER_ADMIN') {
-          router.push('/admin');
-          return;
-        }
-        setAuth(data);
-        if (data.tenant?.isExpired && pathname !== '/dashboard/paywall') {
-          router.push('/dashboard/paywall');
-          return;
-        }
-        if (!data.tenant?.isExpired && pathname === '/dashboard/paywall') {
-          router.push('/dashboard');
-        }
-      } catch (err) {
+  const fetchAuth = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/me');
+      if (!res.ok) {
         router.push('/login');
-      } finally {
-        setLoading(false);
+        return;
       }
+      const data = (await res.json()) as DashboardAuthState;
+      if (data.user.role === 'SUPER_ADMIN') {
+        router.push('/admin');
+        return;
+      }
+      setAuth(data);
+    } catch {
+      router.push('/login');
+    } finally {
+      setLoading(false);
     }
-    checkAuth();
-  }, [pathname, router]);
+  }, [router]);
 
-  const tenant = auth?.tenant;
+  // Fetch auth ONCE on layout mount instead of re-fetching on every route click
+  useEffect(() => {
+    fetchAuth();
+  }, [fetchAuth]);
+
+  // Instant client-side expiry guard on navigation (0 network requests)
+  useEffect(() => {
+    if (!auth) return;
+    if (auth.tenant?.isExpired && pathname !== '/dashboard/paywall') {
+      router.push('/dashboard/paywall');
+    } else if (!auth.tenant?.isExpired && pathname === '/dashboard/paywall') {
+      router.push('/dashboard');
+    }
+  }, [auth, pathname, router]);
+
+  const tenant = auth?.tenant ?? null;
   const isPaywallPage = pathname === '/dashboard/paywall';
+
+  const authContextValue = useMemo(
+    () => ({ auth, tenant, loading, refreshAuth: fetchAuth }),
+    [auth, tenant, loading, fetchAuth]
+  );
 
   useEffect(() => {
     if (
@@ -105,6 +93,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const handleLogout = async () => {
     try {
+      invalidateCatalogCache();
       await fetch('/api/auth/logout', { method: 'POST' });
       router.push('/login');
     } catch {
@@ -221,7 +210,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main Content */}
       <main className="dashboard-main">
-        {children}
+        <DashboardAuthProvider value={authContextValue}>{children}</DashboardAuthProvider>
       </main>
 
       {/* Floating Bottom Nav - 5 core destinations on tablet & mobile */}

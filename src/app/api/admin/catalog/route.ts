@@ -12,13 +12,19 @@ export async function GET(req: NextRequest) {
 
     const tenantIdFilter = new URL(req.url).searchParams.get('tenantId')?.trim() || '';
 
-    let tenantsQuery = auth.supabase.from('tenants').select('*').order('created_at', { ascending: false });
+    let tenantsQuery = auth.supabase
+      .from('tenants')
+      .select('id, business_name, business_type, status, deleted_at, country, country_code, currency, created_at')
+      .order('created_at', { ascending: false });
     let categoriesQuery = auth.supabase
       .from('categories')
-      .select('*')
+      .select('id, tenant_id, name, display_order, is_active, created_at')
       .order('display_order', { ascending: true })
       .order('created_at', { ascending: true });
-    let productsQuery = auth.supabase.from('products').select('*').order('created_at', { ascending: false });
+    let productsQuery = auth.supabase
+      .from('products')
+      .select('id, tenant_id, category_id, name, description, price, sku, is_available, track_stock, stock_quantity, created_at')
+      .order('created_at', { ascending: false });
 
     if (tenantIdFilter) {
       tenantsQuery = tenantsQuery.eq('id', tenantIdFilter);

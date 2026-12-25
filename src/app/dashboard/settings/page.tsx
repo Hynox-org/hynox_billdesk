@@ -34,6 +34,7 @@ import {
 } from '@/lib/country';
 import { BUSINESS_TYPES, getBusinessTypeDescription } from '@/lib/businessTypes';
 import { useSnackbar } from '@/context/SnackbarContext';
+import { useDashboardAuth } from '@/context/DashboardAuthContext';
 
 interface SettingsData {
   user: {
@@ -83,6 +84,7 @@ interface SettingsData {
 
 export default function SettingsPage() {
   const { showSuccess, showError } = useSnackbar();
+  const { refreshAuth } = useDashboardAuth();
   const [storeCountry, setStoreCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [data, setData] = useState<SettingsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -227,6 +229,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(result.error || 'Failed to update business details');
 
       showSuccess('Business profile and receipt visibility settings updated successfully!');
+      await refreshAuth();
       const savedTenant = result.tenant;
       if (savedTenant) {
         const resolvedSaved = resolveCountry(savedTenant);
@@ -269,6 +272,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(result.error || 'Failed to update personal profile');
 
       showSuccess('Personal profile name updated successfully!');
+      await refreshAuth();
       if (data) {
         setData({
           ...data,

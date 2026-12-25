@@ -235,6 +235,8 @@ export default function OrdersPage() {
   const { showSuccess, showError, showWarning } = useSnackbar();
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [totalOrderCount, setTotalOrderCount] = useState<number>(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [tenantInfo, setTenantInfo] = useState<TenantExportInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -264,13 +266,15 @@ export default function OrdersPage() {
     isDeleting: false,
   });
 
-  const fetchOrders = async () => {
+  const fetchOrders = async (limit: number = 100) => {
     try {
-      setLoading(true);
-      const res = await fetch('/api/orders?limit=1000');
+      if (limit > 100) setLoadingMore(true);
+      else setLoading(true);
+      const res = await fetch(`/api/orders?limit=${limit}`);
       if (res.ok) {
         const data = await res.json();
         setOrders(data.orders || []);
+        setTotalOrderCount(data.pagination?.totalCount ?? (data.orders?.length || 0));
         if (data.currency) setCurrency(data.currency);
         if (data.tenant) setTenantInfo(data.tenant);
       }
@@ -278,11 +282,12 @@ export default function OrdersPage() {
       console.error('Error fetching orders:', err);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
 
   useEffect(() => {
-    fetchOrders();
+    fetchOrders(100);
   }, []);
 
   // Filter Logic
@@ -749,15 +754,29 @@ export default function OrdersPage() {
   };
 
   // CSV Export Handler
-  const handleExportCSV = (ordersToExport?: Order[]) => {
+  const handleExportCSV = async (ordersToExport?: Order[]) => {
     setExporting(true);
     try {
-      const targets =
+      let targets =
         ordersToExport && ordersToExport.length > 0
           ? ordersToExport
           : selectedIds.length > 0
           ? orders.filter((o) => selectedIds.includes(o._id))
           : filteredOrders;
+
+      if (!ordersToExport && selectedIds.length === 0 && totalOrderCount > orders.length) {
+        const res = await fetch('/api/orders?limit=1000');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.orders)) {
+            setOrders(data.orders);
+            setTotalOrderCount(data.pagination?.totalCount ?? data.orders.length);
+            if (datePreset === 'ALL' && statusFilter === 'ALL' && !searchQuery.trim()) {
+              targets = data.orders;
+            }
+          }
+        }
+      }
 
       if (targets.length === 0) {
         showWarning('No orders available to export.');
@@ -791,15 +810,29 @@ export default function OrdersPage() {
   };
 
   // Excel Export Handler
-  const handleExportExcel = (ordersToExport?: Order[]) => {
+  const handleExportExcel = async (ordersToExport?: Order[]) => {
     setExporting(true);
     try {
-      const targets =
+      let targets =
         ordersToExport && ordersToExport.length > 0
           ? ordersToExport
           : selectedIds.length > 0
           ? orders.filter((o) => selectedIds.includes(o._id))
           : filteredOrders;
+
+      if (!ordersToExport && selectedIds.length === 0 && totalOrderCount > orders.length) {
+        const res = await fetch('/api/orders?limit=1000');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.orders)) {
+            setOrders(data.orders);
+            setTotalOrderCount(data.pagination?.totalCount ?? data.orders.length);
+            if (datePreset === 'ALL' && statusFilter === 'ALL' && !searchQuery.trim()) {
+              targets = data.orders;
+            }
+          }
+        }
+      }
 
       if (targets.length === 0) {
         showWarning('No orders available to export.');
@@ -1607,6 +1640,33 @@ export default function OrdersPage() {
                 );
               })}
             </div>
+            {totalOrderCount > orders.length && (
+              <div
+                style={{
+                  padding: '14px 18px',
+                  borderTop: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                  fontSize: '0.84rem',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span>
+                  Showing <strong>{orders.length}</strong> of <strong>{totalOrderCount}</strong> orders
+                </span>
+                <button
+                  type="button"
+                  onClick={() => fetchOrders(1000)}
+                  disabled={loadingMore}
+                  className="btn btn-secondary btn-sm"
+                >
+                  {loadingMore ? 'Loading all orders...' : `Load All Orders (${totalOrderCount})`}
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

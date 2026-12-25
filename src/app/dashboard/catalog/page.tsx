@@ -2,6 +2,12 @@
 
 import { DEFAULT_CURRENCY } from '@/lib/country';
 import { useSnackbar } from '@/context/SnackbarContext';
+import { useDashboardAuth } from '@/context/DashboardAuthContext';
+import {
+  invalidateCatalogCache,
+  readCatalogCache,
+  writeCatalogCache,
+} from '@/lib/catalogCache';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -38,6 +44,7 @@ interface Product {
 
 export default function CatalogPage() {
   const { showSuccess, showError } = useSnackbar();
+  const { tenant: authTenant } = useDashboardAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,25 +76,32 @@ export default function CatalogPage() {
     stockQuantity: '0',
   });
 
-  const loadData = async () => {
+  const loadData = async (options?: { invalidate?: boolean }) => {
+    if (options?.invalidate) {
+      invalidateCatalogCache(authTenant?.id);
+    }
     try {
-      const [catRes, prodRes, authRes] = await Promise.all([
+      const [catRes, prodRes] = await Promise.all([
         fetch('/api/catalog/categories'),
         fetch('/api/catalog/products'),
-        fetch('/api/auth/me'),
       ]);
 
       if (catRes.ok && prodRes.ok) {
         const catData = await catRes.json();
         const prodData = await prodRes.json();
-        setCategories(catData.categories || []);
-        setProducts(prodData.products || []);
-        if (prodData.currency) setCurrency(prodData.currency);
-      }
-
-      if (authRes.ok) {
-        const authData = await authRes.json();
-        if (authData.tenant?.currency) setCurrency(authData.tenant.currency);
+        const nextCategories = catData.categories || [];
+        const nextProducts = prodData.products || [];
+        setCategories(nextCategories);
+        setProducts(nextProducts);
+        const nextCurrency = authTenant?.currency || prodData.currency;
+        if (nextCurrency) setCurrency(nextCurrency);
+        if (authTenant?.id) {
+          writeCatalogCache(authTenant.id, {
+            categories: nextCategories,
+            products: nextProducts,
+            currency: nextCurrency,
+          });
+        }
       }
     } catch (err) {
       console.error(err);
@@ -97,8 +111,19 @@ export default function CatalogPage() {
   };
 
   useEffect(() => {
+    if (authTenant?.currency) setCurrency(authTenant.currency);
+  }, [authTenant?.currency]);
+
+  useEffect(() => {
+    const cached = readCatalogCache(authTenant?.id);
+    if (cached) {
+      setCategories(cached.categories as Category[]);
+      setProducts(cached.products as Product[]);
+      if (cached.currency) setCurrency(cached.currency);
+      setLoading(false);
+    }
     loadData();
-  }, []);
+  }, [authTenant?.id]);
 
   const showMsg = (type: 'success' | 'error', text: string) => {
     if (type === 'success') showSuccess(text);

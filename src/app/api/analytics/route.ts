@@ -43,15 +43,18 @@ export async function GET(req: NextRequest) {
       prevEndDate = new Date(startDate);
     }
 
-    let ordersQuery = auth.supabase.from('orders').select('*').order('created_at', { ascending: false });
+    let ordersQuery = auth.supabase
+      .from('orders')
+      .select('id, order_number, customer_name, customer_phone, subtotal, tax, discount, total_amount, payment_status, items, created_at')
+      .order('created_at', { ascending: false });
     if (startDate) ordersQuery = ordersQuery.gte('created_at', startDate.toISOString());
     let previousQuery = auth.supabase.from('orders').select('total_amount');
     if (prevStartDate && prevEndDate) previousQuery = previousQuery.gte('created_at', prevStartDate.toISOString()).lt('created_at', prevEndDate.toISOString());
     else previousQuery = previousQuery.limit(0);
     const [ordersResult, previousResult, productsResult, categoriesResult] = await Promise.all([
       ordersQuery, previousQuery,
-      auth.supabase.from('products').select('*, category:categories(id,name)'),
-      auth.supabase.from('categories').select('*'),
+      auth.supabase.from('products').select('id, name, sku, price, is_available, track_stock, stock_quantity, category_id, category:categories(id,name)'),
+      auth.supabase.from('categories').select('id, name'),
     ]);
     if (ordersResult.error || previousResult.error || productsResult.error || categoriesResult.error)
       throw new Error(ordersResult.error?.message || previousResult.error?.message || productsResult.error?.message || categoriesResult.error?.message);

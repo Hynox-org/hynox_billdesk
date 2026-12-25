@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { authCookieOptions, getAuthenticatedUserAndTenant, signAuthToken, COOKIE_NAME } from '@/lib/auth';
+import { authCookieOptions, getAuthenticatedUserAndTenant, invalidateCurrentAuthCache, signAuthToken, COOKIE_NAME } from '@/lib/auth';
 import { fromSupabase, toSupabase } from '@/lib/supabase-mappers';
 import { formatInternationalPhone, getTenantCountryFields, resolveCountry } from '@/lib/country';
 
@@ -66,6 +66,7 @@ export async function PUT(req: NextRequest) {
     const user: any = fromSupabase(userRow);
     const rawTenant: any = fromSupabase(tenantRow);
     const tenant: any = { ...rawTenant, ...getTenantCountryFields(resolveCountry(rawTenant)) };
+    await invalidateCurrentAuthCache();
     const token = signAuthToken({ userId: user.id, email: user.email, fullName: user.fullName,
       role: user.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'VENDOR', tenantId: tenant.id, businessName: tenant.businessName });
     const response = NextResponse.json({ success: true, message: 'Business and personal profile saved successfully', user, tenant });

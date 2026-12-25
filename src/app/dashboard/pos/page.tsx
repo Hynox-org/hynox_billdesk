@@ -29,6 +29,12 @@ import {
 } from 'lucide-react';
 import CountryDropdown from '@/components/CountryDropdown';
 import { useSnackbar } from '@/context/SnackbarContext';
+import { useDashboardAuth } from '@/context/DashboardAuthContext';
+import {
+  decrementCachedStock,
+  readCatalogCache,
+  writeCatalogCache,
+} from '@/lib/catalogCache';
 import {
   Country,
   DEFAULT_COUNTRY,
@@ -77,6 +83,7 @@ type PaymentMethodId = (typeof PAYMENT_METHODS)[number]['id'];
 
 export default function OrderCreationPage() {
   const { showError, showWarning, showSuccess } = useSnackbar();
+  const { tenant: authTenant } = useDashboardAuth();
   const [storeCountry, setStoreCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [customerCountry, setCustomerCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -148,62 +155,85 @@ export default function OrderCreationPage() {
     defaultTaxType?: 'EXCLUDED' | 'INCLUDED';
   } | null>(null);
 
-  // Load Catalog Items
+  // Sync store country, currency, and tax defaults straight from DashboardAuthContext (no duplicate /api/auth/me)
   useEffect(() => {
+    if (!authTenant) return;
+    const resolvedTenantCountry = resolveCountry(authTenant);
+    setStoreCountry(resolvedTenantCountry);
+    setCustomerCountry(resolvedTenantCountry);
+    setCurrency(resolvedTenantCountry.currency);
+    const tRate = authTenant.defaultTaxRate !== undefined ? authTenant.defaultTaxRate : 18;
+    const tName = authTenant.defaultTaxName || getDefaultTaxLabel(resolvedTenantCountry);
+    const checkoutTaxEnabled = Boolean(authTenant.enableTaxOnCheckout);
+    const defTaxType = authTenant.defaultTaxType || 'EXCLUDED';
+    setTenantInfo({
+      businessName: authTenant.businessName,
+      businessType: authTenant.businessType,
+      gstNumber: authTenant.gstNumber,
+      showGstOnReceipt: Boolean(authTenant.showGstOnReceipt),
+      googleProfileUrl: authTenant.googleProfileUrl,
+      showGoogleReviewOnReceipt: Boolean(authTenant.showGoogleReviewOnReceipt),
+      defaultTaxName: tName,
+      defaultTaxRate: tRate,
+      enableTaxOnCheckout: checkoutTaxEnabled,
+      defaultTaxType: defTaxType,
+    });
+    setTaxRate(tRate);
+    setTaxName(tName);
+    setIsTaxEnabled(checkoutTaxEnabled);
+    setTaxType(defTaxType);
+  }, [authTenant]);
+
+  // Load Catalog Items with instant per-tenant stale-while-revalidate cache
+  useEffect(() => {
+    let cancelled = false;
+    const tenantId = authTenant?.id;
+
+    // 1. Hydrate immediately from cache (0ms render on revisit)
+    const cached = readCatalogCache(tenantId, { availableOnly: true });
+    if (cached) {
+      setCategories(cached.categories as Category[]);
+      setProducts(cached.products as Product[]);
+      if (!authTenant && cached.currency) setCurrency(cached.currency);
+      setLoading(false);
+    }
+
+    // 2. Refresh quietly in the background so stock & prices stay current
     async function loadCatalog() {
       try {
-        const [catRes, prodRes, authRes] = await Promise.all([
+        const [catRes, prodRes] = await Promise.all([
           fetch('/api/catalog/categories'),
-          fetch('/api/catalog/products?availableOnly=true'),
-          fetch('/api/auth/me'),
+          fetch('/api/catalog/products'),
         ]);
 
-        if (catRes.ok && prodRes.ok) {
+        if (!cancelled && catRes.ok && prodRes.ok) {
           const catData = await catRes.json();
           const prodData = await prodRes.json();
-          setCategories(catData.categories || []);
-          setProducts(prodData.products || []);
-          if (prodData.currency) setCurrency(prodData.currency);
-        }
-
-        if (authRes.ok) {
-          const authData = await authRes.json();
-          if (authData.tenant) {
-            const resolvedTenantCountry = resolveCountry(authData.tenant);
-            setStoreCountry(resolvedTenantCountry);
-            setCustomerCountry(resolvedTenantCountry);
-            setCurrency(resolvedTenantCountry.currency);
-            const tRate = authData.tenant.defaultTaxRate !== undefined ? authData.tenant.defaultTaxRate : 18;
-            const tName = authData.tenant.defaultTaxName || getDefaultTaxLabel(resolvedTenantCountry);
-            const checkoutTaxEnabled = Boolean(authData.tenant.enableTaxOnCheckout);
-            const defTaxType = authData.tenant.defaultTaxType || 'EXCLUDED';
-            setTenantInfo({
-              businessName: authData.tenant.businessName,
-              businessType: authData.tenant.businessType,
-              gstNumber: authData.tenant.gstNumber,
-              showGstOnReceipt: Boolean(authData.tenant.showGstOnReceipt),
-              googleProfileUrl: authData.tenant.googleProfileUrl,
-              showGoogleReviewOnReceipt: Boolean(authData.tenant.showGoogleReviewOnReceipt),
-              defaultTaxName: tName,
-              defaultTaxRate: tRate,
-              enableTaxOnCheckout: checkoutTaxEnabled,
-              defaultTaxType: defTaxType,
+          const allCats = catData.categories || [];
+          const allProds = prodData.products || [];
+          setCategories(allCats);
+          setProducts(allProds.filter((p: any) => p.isAvailable !== false));
+          if (!authTenant && prodData.currency) setCurrency(prodData.currency);
+          if (tenantId) {
+            writeCatalogCache(tenantId, {
+              categories: allCats,
+              products: allProds,
+              currency: authTenant?.currency || prodData.currency,
             });
-            setTaxRate(tRate);
-            setTaxName(tName);
-            setIsTaxEnabled(checkoutTaxEnabled);
-            setTaxType(defTaxType);
           }
         }
       } catch (err) {
         console.error('Failed to load catalog:', err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     loadCatalog();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [authTenant?.id]);
 
   // Filter products by category and search
   const filteredProducts = products.filter((p) => {
@@ -425,6 +455,17 @@ export default function OrderCreationPage() {
         gstNumber: data.order.gstNumber || data.gstNumber || (tenantInfo?.showGstOnReceipt ? tenantInfo?.gstNumber : null) || null,
         googleProfileUrl: data.googleProfileUrl || (tenantInfo?.showGoogleReviewOnReceipt ? tenantInfo?.googleProfileUrl : null) || null,
       });
+
+      // Update local stock & shared catalog cache immediately after order creation
+      const soldItems = cart.map((item) => ({ productId: item.productId, quantity: item.quantity }));
+      decrementCachedStock(authTenant?.id, soldItems);
+      setProducts((prev) =>
+        prev.map((p) => {
+          const sold = soldItems.find((s) => s.productId === p._id)?.quantity;
+          if (!sold || !p.trackStock) return p;
+          return { ...p, stockQuantity: Math.max(0, (p.stockQuantity ?? 0) - sold) };
+        })
+      );
 
       // Clear active cart after successful creation
       showSuccess(`Order #${data.order.orderNumber} created successfully!`);

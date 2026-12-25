@@ -4,7 +4,54 @@ import { cookies } from 'next/headers';
 import { ACCESS_COOKIE, REFRESH_COOKIE, createPublicClient, createUserClient, throwIfError } from './supabase';
 import { fromSupabase } from './supabase-mappers';
 
-const globalForAuth = globalThis as typeof globalThis & { __hynoxDevJwtSecret?: string };
+const globalForAuth = globalThis as typeof globalThis & {
+  __hynoxDevJwtSecret?: string;
+  __hynoxAuthCache?: Map<string, { userId: string; user: ProfileRecord; tenant: TenantRecord | null; expiresAt: number }>;
+};
+
+const AUTH_CACHE_TTL_MS = 20_000;
+const AUTH_CACHE_MAX_SIZE = 200;
+
+function getAuthCache() {
+  if (!globalForAuth.__hynoxAuthCache) {
+    globalForAuth.__hynoxAuthCache = new Map();
+  }
+  return globalForAuth.__hynoxAuthCache;
+}
+
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function getJwtExpMs(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const padded = parts[1].replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(parts[1].length / 4) * 4, '=');
+    const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+export function invalidateAuthCache(accessToken?: string | null) {
+  const cache = getAuthCache();
+  if (!accessToken) {
+    cache.clear();
+    return;
+  }
+  cache.delete(hashToken(accessToken));
+}
+
+export async function invalidateCurrentAuthCache() {
+  try {
+    const cookieStore = await cookies();
+    invalidateAuthCache(cookieStore.get(ACCESS_COOKIE)?.value);
+  } catch {
+    // Ignore outside request context
+  }
+}
 
 function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET?.trim();
@@ -75,6 +122,23 @@ async function authenticatedClient() {
   const cookieStore = await cookies();
   let accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
   if (!accessToken) return null;
+
+  const cache = getAuthCache();
+  const key = hashToken(accessToken);
+  const cached = cache.get(key);
+  const now = Date.now();
+  const tokenExp = getJwtExpMs(accessToken);
+  if (cached && cached.expiresAt > now && (!tokenExp || tokenExp > now)) {
+    return {
+      client: createUserClient(accessToken),
+      userId: cached.userId,
+      accessToken,
+      cachedProfile: cached.user,
+      cachedTenant: cached.tenant,
+    };
+  }
+  if (cached) cache.delete(key);
+
   let client = createUserClient(accessToken);
   let { data: { user } } = await client.auth.getUser(accessToken);
   if (!user) {
@@ -85,36 +149,96 @@ async function authenticatedClient() {
     accessToken = data.session.access_token;
     client = createUserClient(accessToken);
     user = data.user;
+    if (!user) return null;
     try {
       cookieStore.set(ACCESS_COOKIE, accessToken, authCookieOptions(data.session.expires_in));
       cookieStore.set(REFRESH_COOKIE, data.session.refresh_token, authCookieOptions(15 * 86400));
     } catch {}
   }
-  return { client, user };
+  return {
+    client,
+    userId: user.id,
+    accessToken,
+    cachedProfile: null as ProfileRecord | null,
+    cachedTenant: null as TenantRecord | null,
+  };
 }
 
 export async function getAuthenticatedUserAndTenant() {
   const auth = await authenticatedClient();
-  if (!auth?.user) return null;
+  if (!auth?.userId) return null;
 
   const session = await getSession();
-  if (session && session.userId !== auth.user.id) return null;
+  if (session && session.userId !== auth.userId) return null;
 
-  const { data: profileRow, error: profileError } = await auth.client
-    .from('profiles')
-    .select('*')
-    .eq('id', auth.user.id)
-    .single();
-
-  if (profileError || !profileRow || !profileRow.is_active || profileRow.deleted_at) return null;
-  const user = fromSupabase<ProfileRecord>(profileRow)!;
+  let user: ProfileRecord;
   let tenant: TenantRecord | null = null;
-  if (user.tenantId) {
-    const { data, error } = await auth.client.from('tenants').select('*').eq('id', user.tenantId).single();
-    throwIfError(error);
-    tenant = fromSupabase<TenantRecord>(data);
+
+  if (auth.cachedProfile) {
+    user = auth.cachedProfile;
+    tenant = auth.cachedTenant;
+  } else {
+    // Single joined query (profiles + tenants) to save a full Supabase round trip
+    const { data: joinedRow, error: joinedError } = await auth.client
+      .from('profiles')
+      .select('*, tenant:tenants(*)')
+      .eq('id', auth.userId)
+      .single();
+
+    if (!joinedError && joinedRow) {
+      if (!joinedRow.is_active || joinedRow.deleted_at) return null;
+      const { tenant: embeddedTenant, ...profileOnly } = joinedRow as Record<string, any>;
+      user = fromSupabase<ProfileRecord>(profileOnly)!;
+      const rawTenant = Array.isArray(embeddedTenant) ? embeddedTenant[0] : embeddedTenant;
+      if (rawTenant) {
+        tenant = fromSupabase<TenantRecord>(rawTenant);
+      } else if (user.tenantId) {
+        const { data: tenantData, error: tenantError } = await auth.client
+          .from('tenants')
+          .select('*')
+          .eq('id', user.tenantId)
+          .single();
+        throwIfError(tenantError);
+        tenant = fromSupabase<TenantRecord>(tenantData);
+      }
+    } else {
+      const { data: profileRow, error: profileError } = await auth.client
+        .from('profiles')
+        .select('*')
+        .eq('id', auth.userId)
+        .single();
+      if (profileError || !profileRow || !profileRow.is_active || profileRow.deleted_at) return null;
+      user = fromSupabase<ProfileRecord>(profileRow)!;
+      if (user.tenantId) {
+        const { data, error } = await auth.client.from('tenants').select('*').eq('id', user.tenantId).single();
+        throwIfError(error);
+        tenant = fromSupabase<TenantRecord>(data);
+      }
+    }
+
     if (tenant?.deletedAt && user.role !== 'SUPER_ADMIN') return null;
+
+    // Cache verified auth + profile + tenant briefly to accelerate parallel bursts
+    const cache = getAuthCache();
+    if (cache.size >= AUTH_CACHE_MAX_SIZE) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey) cache.delete(oldestKey);
+    }
+    const tokenExp = getJwtExpMs(auth.accessToken);
+    const expiresAt = Math.min(
+      Date.now() + AUTH_CACHE_TTL_MS,
+      tokenExp ? tokenExp - 5_000 : Date.now() + AUTH_CACHE_TTL_MS
+    );
+    if (expiresAt > Date.now()) {
+      cache.set(hashToken(auth.accessToken), {
+        userId: auth.userId,
+        user,
+        tenant,
+        expiresAt,
+      });
+    }
   }
+
   const trialInfo = tenant ? computeTrialInfo(tenant) : null;
   const currentSession: AuthSession = session || {
     userId: user.id,

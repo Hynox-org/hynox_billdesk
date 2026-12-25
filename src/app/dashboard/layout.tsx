@@ -84,6 +84,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     checkAuth();
   }, [pathname, router]);
 
+  const tenant = auth?.tenant;
+  const isPaywallPage = pathname === '/dashboard/paywall';
+
+  useEffect(() => {
+    if (
+      tenant &&
+      !tenant.isPro &&
+      !tenant.isExpired &&
+      tenant.daysRemaining <= 3 &&
+      !isPaywallPage &&
+      !trialToastShownRef.current
+    ) {
+      trialToastShownRef.current = true;
+      showWarning(
+        `Notice: Only ${tenant.daysRemaining} day${tenant.daysRemaining === 1 ? '' : 's'} remaining in your free trial! Visit Plans to upgrade.`
+      );
+    }
+  }, [tenant, isPaywallPage, showWarning]);
+
   const handleLogout = async () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
@@ -104,30 +123,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  const tenant = auth?.tenant;
-  const isPaywallPage = pathname === '/dashboard/paywall';
   const isDashboard = pathname === '/dashboard';
   const isReports = pathname.startsWith('/dashboard/reports');
   const isPOS = pathname === '/dashboard/pos';
   const isCatalog = pathname === '/dashboard/catalog';
   const isOrders = pathname === '/dashboard/orders';
   const isSettings = pathname === '/dashboard/settings';
-
-  useEffect(() => {
-    if (
-      tenant &&
-      !tenant.isPro &&
-      !tenant.isExpired &&
-      tenant.daysRemaining <= 3 &&
-      !isPaywallPage &&
-      !trialToastShownRef.current
-    ) {
-      trialToastShownRef.current = true;
-      showWarning(
-        `Notice: Only ${tenant.daysRemaining} day${tenant.daysRemaining === 1 ? '' : 's'} remaining in your free trial! Visit Plans to upgrade.`
-      );
-    }
-  }, [tenant, isPaywallPage, showWarning]);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>

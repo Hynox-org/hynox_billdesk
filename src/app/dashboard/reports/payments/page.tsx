@@ -1,5 +1,7 @@
 'use client';
 
+import { DEFAULT_CURRENCY } from '@/lib/country';
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -37,7 +39,7 @@ export default function PaymentsReportPage() {
     loadReport();
   }, [period]);
 
-  const currency = data?.currency || '$';
+  const currency = data?.currency || DEFAULT_CURRENCY;
   const payments = data?.paymentBreakdown || [];
   const totalRevenue = data?.revenueSummary?.totalRevenue || 0;
   const totalOrders = data?.revenueSummary?.orderCount || 0;

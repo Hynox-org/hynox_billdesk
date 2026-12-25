@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authCookieOptions, getAuthenticatedUserAndTenant, signAuthToken, COOKIE_NAME } from '@/lib/auth';
 import { fromSupabase, toSupabase } from '@/lib/supabase-mappers';
+import { formatInternationalPhone, getTenantCountryFields, resolveCountry } from '@/lib/country';
 
 export async function GET() {
   const auth = await getAuthenticatedUserAndTenant();
   if (!auth?.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const resolvedCountry = resolveCountry(auth.tenant);
   return NextResponse.json({ success: true, user: auth.user, tenant: { ...auth.tenant,
+    ...getTenantCountryFields(resolvedCountry),
     daysRemaining: auth.trialInfo?.daysRemaining ?? 0, isExpired: auth.trialInfo?.isExpired ?? false, isPro: auth.trialInfo?.isPro ?? false } });
 }
 
@@ -15,10 +18,27 @@ export async function PUT(req: NextRequest) {
     if (!auth?.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
     if (body.fullName?.trim()) await auth.supabase.from('profiles').update({ full_name: body.fullName.trim() }).eq('id', auth.user.id);
-    const allowed = ['businessName','businessType','phone','address','currency','location','city','province','provinceCode','zip','country',
+    const allowed = ['businessName','businessType','phone','address','currency','location','city','province','provinceCode','zip','country','countryCode',
       'defaultEmployee','defaultTaxName','defaultTaxRate','defaultTax2Name','deviceId','gstNumber','showGstOnReceipt','enableTaxOnCheckout',
       'defaultTaxType','googleProfileUrl','showGoogleReviewOnReceipt'];
-    const changes = toSupabase(Object.fromEntries(allowed.filter((key) => body[key] !== undefined).map((key) => [key, typeof body[key] === 'string' ? body[key].trim() : body[key]])));
+    const rawUpdates = Object.fromEntries(allowed.filter((key) => body[key] !== undefined).map((key) => [key, typeof body[key] === 'string' ? body[key].trim() : body[key]]));
+    if (body.country !== undefined || body.countryCode !== undefined || body.currency !== undefined) {
+      const targetCountry = resolveCountry({
+        country: body.country ?? auth.tenant.country,
+        countryCode: body.countryCode ?? auth.tenant.countryCode,
+        currency: body.currency ?? auth.tenant.currency,
+      });
+      const canonical = getTenantCountryFields(targetCountry);
+      rawUpdates.country = canonical.country;
+      rawUpdates.countryCode = canonical.countryCode;
+      rawUpdates.currency = canonical.currency;
+      if (rawUpdates.phone) {
+        rawUpdates.phone = formatInternationalPhone(String(rawUpdates.phone), targetCountry);
+      }
+    } else if (rawUpdates.phone) {
+      rawUpdates.phone = formatInternationalPhone(String(rawUpdates.phone), resolveCountry(auth.tenant));
+    }
+    const changes = toSupabase(rawUpdates);
     if (Object.keys(changes).length) await auth.supabase.from('tenants').update(changes).eq('id', auth.tenant.id);
     const [{ data: userRow }, { data: tenantRow }] = await Promise.all([
       auth.supabase.from('profiles').select('*').eq('id', auth.user.id).single(), auth.supabase.from('tenants').select('*').eq('id', auth.tenant.id).single(),

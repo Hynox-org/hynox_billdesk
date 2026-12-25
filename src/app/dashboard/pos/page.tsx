@@ -27,7 +27,16 @@ import {
   Clock,
   Share2,
 } from 'lucide-react';
-import { useCountry } from '@/context/CountryContext';
+import CountryDropdown from '@/components/CountryDropdown';
+import {
+  Country,
+  DEFAULT_COUNTRY,
+  DEFAULT_CURRENCY,
+  formatInternationalPhone,
+  getDialDigits,
+  resolveCountry,
+  stripDialCode,
+} from '@/lib/country';
 
 interface Category {
   _id: string;
@@ -64,13 +73,14 @@ const PAYMENT_METHODS = [
 type PaymentMethodId = (typeof PAYMENT_METHODS)[number]['id'];
 
 export default function OrderCreationPage() {
-  const { country } = useCountry();
+  const [storeCountry, setStoreCountry] = useState<Country>(DEFAULT_COUNTRY);
+  const [customerCountry, setCustomerCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [currency, setCurrency] = useState('$');
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [activeStep, setActiveStep] = useState<1 | 2>(1);
 
   // Cart & Customer State
@@ -155,8 +165,11 @@ export default function OrderCreationPage() {
 
         if (authRes.ok) {
           const authData = await authRes.json();
-          if (authData.tenant?.currency) setCurrency(authData.tenant.currency);
           if (authData.tenant) {
+            const resolvedTenantCountry = resolveCountry(authData.tenant);
+            setStoreCountry(resolvedTenantCountry);
+            setCustomerCountry(resolvedTenantCountry);
+            setCurrency(resolvedTenantCountry.currency);
             const tRate = authData.tenant.defaultTaxRate !== undefined ? authData.tenant.defaultTaxRate : 18;
             const tName = authData.tenant.defaultTaxName || 'GST';
             const checkoutTaxEnabled = Boolean(authData.tenant.enableTaxOnCheckout);
@@ -336,20 +349,14 @@ export default function OrderCreationPage() {
       return;
     }
 
-    const dialDigits = country.dialCode.replace(/\D/g, '');
-    let subscriberDigits = customerPhone.replace(/\D/g, '');
-
-    // Strip leading dial code if pasted with it
-    if (subscriberDigits.startsWith(dialDigits) && subscriberDigits.length > dialDigits.length) {
-      subscriberDigits = subscriberDigits.slice(dialDigits.length);
-    }
+    const subscriberDigits = stripDialCode(customerPhone, customerCountry);
 
     if (!subscriberDigits || subscriberDigits.length < 5) {
-      setOrderError(`Please enter a valid customer WhatsApp number for ${country.name} (${country.dialCode}).`);
+      setOrderError(`Please enter a valid customer WhatsApp number for ${customerCountry.name} (${customerCountry.dialCode}).`);
       return;
     }
 
-    const fullInternationalPhone = `${dialDigits}${subscriberDigits}`;
+    const fullInternationalPhone = formatInternationalPhone(subscriberDigits, customerCountry);
 
     setOrderError(null);
     setCreatingOrder(true);
@@ -368,6 +375,7 @@ export default function OrderCreationPage() {
         body: JSON.stringify({
           customerName: customerName.trim() || 'Valued Customer',
           customerPhone: fullInternationalPhone,
+          customerCountryCode: getDialDigits(customerCountry),
           items: cart,
           subtotal: subtotal,
           tax: taxAmount,
@@ -408,7 +416,7 @@ export default function OrderCreationPage() {
         paymentStatus: data.order.paymentStatus || paymentStatus,
         whatsappUrl: data.whatsappUrl,
         rawReceipt: data.rawReceiptText,
-        phone: `${country.dialCode} ${subscriberDigits}`,
+        phone: `${customerCountry.dialCode} ${subscriberDigits}`,
         pdfUrl: data.pdfUrl || `/api/receipts/${data.order.orderNumber}/pdf`,
         gstNumber: data.order.gstNumber || data.gstNumber || (tenantInfo?.showGstOnReceipt ? tenantInfo?.gstNumber : null) || null,
         googleProfileUrl: data.googleProfileUrl || (tenantInfo?.showGoogleReviewOnReceipt ? tenantInfo?.googleProfileUrl : null) || null,
@@ -1040,23 +1048,22 @@ export default function OrderCreationPage() {
                     <Phone size={13} className="pos-icon-whatsapp" /> WhatsApp Number <span className="pos-req-star">*</span>
                   </span>
                 </label>
-                <div className="phone-fixed-input-group">
-                  <div className="phone-fixed-prefix" title={`${country.name} (${country.dialCode})`}>
-                    <span className="phone-fixed-prefix-code">{country.code}</span>
-                    <span>{country.dialCode}</span>
-                  </div>
+                <div className="phone-fixed-input-group" style={{ overflow: 'visible' }}>
+                  <CountryDropdown
+                    compact
+                    value={customerCountry}
+                    onChange={setCustomerCountry}
+                    showCurrency={false}
+                    align="left"
+                    headerBadge="Customer Dial Code"
+                  />
                   <input
                     type="tel"
                     className="form-input phone-fixed-input"
                     placeholder="Phone number"
                     value={customerPhone}
                     onChange={(e) => {
-                      let val = e.target.value.replace(/\D/g, '');
-                      const cleanDial = country.dialCode.replace(/\D/g, '');
-                      if (val.startsWith(cleanDial) && val.length > cleanDial.length) {
-                        val = val.slice(cleanDial.length);
-                      }
-                      setCustomerPhone(val);
+                      setCustomerPhone(stripDialCode(e.target.value, customerCountry));
                     }}
                     onBlur={() => {
                       if (typeof window !== 'undefined') window.scrollTo({ left: 0, top: window.scrollY });
@@ -1064,6 +1071,11 @@ export default function OrderCreationPage() {
                     required
                   />
                 </div>
+                {customerCountry.code !== storeCountry.code && (
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    Customer dial code overridden to {customerCountry.name} ({customerCountry.dialCode}). Store billing stays {storeCountry.currency} ({storeCountry.currencyCode}).
+                  </div>
+                )}
               </div>
 
               {/* Customer Name Field */}

@@ -1,5 +1,7 @@
 'use client';
 
+import { DEFAULT_CURRENCY } from '@/lib/country';
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -47,7 +49,7 @@ export default function InventoryReportPage() {
   }, []);
 
   const inv = data?.inventoryHealth || {};
-  const currency = data?.currency || '$';
+  const currency = data?.currency || DEFAULT_CURRENCY;
 
   const filteredItems = products.filter((p) => {
     const matchesSearch =

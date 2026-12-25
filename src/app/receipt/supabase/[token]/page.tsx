@@ -4,6 +4,8 @@ import { getAuthenticatedUserAndTenant } from '@/lib/auth';
 import { getPublicReceiptByIdentifier } from '@/lib/supabase';
 import ReceiptView, { ReceiptItemData } from '../../[orderNumber]/ReceiptView';
 import ReceiptUnauthorizedView from '@/components/ReceiptUnauthorizedView';
+import { getDialDigits, resolveCountry } from '@/lib/country';
+import { generateWhatsAppUrl } from '@/lib/whatsapp';
 
 interface ReceiptPageProps {
   params: Promise<{ token: string }>;
@@ -50,19 +52,13 @@ export default async function SupabaseReceiptPage({ params }: ReceiptPageProps) 
   if (!auth?.user) {
     return <ReceiptUnauthorizedView orderNumber={displayOrderNumber} pdfUrl={pdfUrl} />;
   }
-  const customerPhone = String(order.customer_phone || '').replace(/\D/g, '');
-
-  const customerGreeting = order.customer_name ? `Dear ${order.customer_name},` : 'Hello,';
+  const orderCountry = resolveCountry({
+    country: order.country || auth.tenant?.country,
+    countryCode: order.country_code || auth.tenant?.countryCode,
+    currency: order.currency || auth.tenant?.currency,
+  });
   const businessLabel = order.business_name || 'our store';
-  const currencySymbol = order.currency || '$';
-  const totalStr = Number(order.total_amount || 0).toFixed(2);
-  const whatsappText = [
-    customerGreeting,
-    `Thank you for your order with *${businessLabel}*! (Order #${displayOrderNumber})`,
-    `*Total Amount:* ${currencySymbol}${totalStr}`,
-    `View or download your digital receipt:\n${receiptUrl}`,
-  ].join('\n\n');
-  const whatsappUrl = `https://wa.me/${customerPhone}?text=${encodeURIComponent(whatsappText)}`;
+  const currencySymbol = order.currency || orderCountry.currency;
 
   const items: ReceiptItemData[] = (order.items || []).map((item: any) => {
     const qty = Number(item.quantity || 1);
@@ -76,6 +72,36 @@ export default async function SupabaseReceiptPage({ params }: ReceiptPageProps) 
       sku: item.sku || undefined,
     };
   });
+
+  const shared = generateWhatsAppUrl({
+    businessName: businessLabel,
+    businessType: order.business_type || '',
+    businessPhone: order.business_phone || '',
+    businessAddress: order.business_address || '',
+    currency: currencySymbol,
+    country: orderCountry.code,
+    defaultCountryCode: getDialDigits(orderCountry),
+    orderNumber: displayOrderNumber,
+    customerName: order.customer_name || 'Valued Customer',
+    customerPhone: order.customer_phone || '',
+    createdAt: order.created_at || new Date().toISOString(),
+    items,
+    subtotal: Number(order.subtotal || 0),
+    tax: Number(order.tax || 0),
+    discount: Number(order.discount || 0),
+    totalAmount: Number(order.total_amount || 0),
+    paymentStatus: order.payment_status,
+    paymentMethod: order.payment_method,
+    paymentReference: order.payment_reference,
+    gstNumber: order.gst_number,
+    showGstOnReceipt: Boolean(order.show_gst),
+    googleProfileUrl: order.google_profile_url,
+    showGoogleReviewOnReceipt: Boolean(order.show_google),
+    receiptUrl,
+    pdfUrl,
+  });
+  const customerPhone = shared.cleanPhone;
+  const whatsappUrl = shared.url;
 
   return (
     <ReceiptView

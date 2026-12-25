@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Check, ExternalLink, Lock, MessageSquare, RefreshCw, Sparkles } from 'lucide-react';
+import { DEFAULT_COUNTRY, buildWhatsAppLink } from '@/lib/country';
 
 type Plan = { id: 'REGULAR' | 'PREMIUM'; name: string; price: number; duration: string; days: number; description: string; featured?: boolean };
 type TenantSummary = { businessName?: string };
@@ -20,8 +21,8 @@ export default function PaywallPage() {
   }, []);
 
   const plan = plans.find((item) => item.id === selected)!;
-  const message = `Hello HYNOX Billing Super Admin, I would like the ${plan.name} subscription (₹${plan.price} for ${plan.duration}) for ${tenant?.businessName || 'My Store'}.`;
-  const adminWhatsAppUrl = `https://wa.me/918870524355?text=${encodeURIComponent(message)}`;
+  const message = `Hello HYNOX Billing Super Admin, I would like the ${plan.name} subscription (${DEFAULT_COUNTRY.currency}${plan.price} for ${plan.duration}) for ${tenant?.businessName || 'My Store'}.`;
+  const adminWhatsAppUrl = buildWhatsAppLink('918870524355', message, DEFAULT_COUNTRY).url;
 
   return (
     <main style={{ maxWidth: 900, margin: '24px auto 64px', padding: '0 16px', textAlign: 'center' }}>

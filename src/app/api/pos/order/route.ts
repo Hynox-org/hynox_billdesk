@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUserAndTenant } from '@/lib/auth';
 import { fromSupabase } from '@/lib/supabase-mappers';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import { getDialDigits, normalizePhoneForWhatsApp, resolveCountry } from '@/lib/country';
 
 export async function POST(req: NextRequest) {
   try {
@@ -32,9 +33,11 @@ export async function POST(req: NextRequest) {
 
     const rawDiscount = Math.max(0, Number(body.discount ?? body.discountAmount) || 0);
 
+    const tenantCountry = resolveCountry(auth.tenant);
+    const normalizedCustomerPhone = normalizePhoneForWhatsApp(body.customerPhone, body.customerCountryCode || tenantCountry);
     const { data: row, error } = await auth.supabase.rpc('create_pos_order', {
       customer_name: body.customerName?.trim() || 'Valued Customer',
-      customer_phone: body.customerPhone.trim(),
+      customer_phone: normalizedCustomerPhone,
       payment_method: body.paymentMethod || 'CASH',
       discount: rawDiscount,
       items: rpcItems,
@@ -126,7 +129,8 @@ export async function POST(req: NextRequest) {
       businessType: auth.tenant.businessType || '',
       businessPhone: auth.tenant.phone,
       businessAddress: auth.tenant.address,
-      currency: order.currency,
+      currency: order.currency || tenantCountry.currency,
+      country: tenantCountry.code,
       orderNumber: order.orderNumber,
       customerName: order.customerName,
       customerPhone: order.customerPhone,
@@ -141,7 +145,7 @@ export async function POST(req: NextRequest) {
       paymentReference: order.paymentReference,
       employee: order.employee,
       notes: order.notes,
-      defaultCountryCode: auth.tenant.countryCode || '91',
+      defaultCountryCode: body.customerCountryCode || getDialDigits(tenantCountry),
       gstNumber: auth.tenant.gstNumber,
       showGstOnReceipt: Boolean(auth.tenant.showGstOnReceipt),
       googleProfileUrl: auth.tenant.googleProfileUrl,

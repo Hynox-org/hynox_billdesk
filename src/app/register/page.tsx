@@ -22,10 +22,15 @@ import {
 import CountryDropdown from '@/components/CountryDropdown';
 import { useCountry } from '@/context/CountryContext';
 import { BUSINESS_TYPES, getBusinessTypeDescription } from '@/lib/businessTypes';
+import {
+  formatInternationalPhone,
+  getTenantCountryFields,
+  stripDialCode,
+} from '@/lib/country';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { country } = useCountry();
+  const { country, setCountry } = useCountry();
   const [step, setStep] = useState<'form' | 'otp'>('form');
 
   const [formData, setFormData] = useState({
@@ -36,7 +41,6 @@ export default function RegisterPage() {
     businessType: 'Retail shops',
     phone: '',
     address: '',
-    currency: '$',
   });
 
   const [otp, setOtp] = useState('');
@@ -102,6 +106,8 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
+      const canonicalCountry = getTenantCountryFields(country);
+      const fullPhone = formatInternationalPhone(formData.phone, country);
       const res = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -113,10 +119,11 @@ export default function RegisterPage() {
             full_name: formData.fullName.trim(),
             business_name: formData.businessName.trim(),
             business_type: formData.businessType,
-            phone: formData.phone.trim(),
+            phone: fullPhone,
             address: formData.address.trim(),
-            currency: formData.currency,
-            country_code: country.dialCode.replace(/\D/g, ''),
+            currency: canonicalCountry.currency,
+            country: canonicalCountry.country,
+            country_code: canonicalCountry.countryCode,
           },
         }),
       });
@@ -143,6 +150,8 @@ export default function RegisterPage() {
     setResending(true);
 
     try {
+      const canonicalCountry = getTenantCountryFields(country);
+      const fullPhone = formatInternationalPhone(formData.phone, country);
       const res = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -154,10 +163,11 @@ export default function RegisterPage() {
             full_name: formData.fullName.trim(),
             business_name: formData.businessName.trim(),
             business_type: formData.businessType,
-            phone: formData.phone.trim(),
+            phone: fullPhone,
             address: formData.address.trim(),
-            currency: formData.currency,
-            country_code: country.dialCode.replace(/\D/g, ''),
+            currency: canonicalCountry.currency,
+            country: canonicalCountry.country,
+            country_code: canonicalCountry.countryCode,
           },
         }),
       });
@@ -188,19 +198,18 @@ export default function RegisterPage() {
 
     setLoading(true);
 
-    const dialDigits = country.dialCode.replace(/\D/g, '');
-    let subscriberDigits = formData.phone.replace(/\D/g, '');
-    if (subscriberDigits.startsWith(dialDigits) && subscriberDigits.length > dialDigits.length) {
-      subscriberDigits = subscriberDigits.slice(dialDigits.length);
-    }
-    const fullPhone = subscriberDigits ? `${dialDigits}${subscriberDigits}` : formData.phone;
+    const fullPhone = formatInternationalPhone(formData.phone, country);
 
     try {
+      const canonicalCountry = getTenantCountryFields(country);
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
+          currency: canonicalCountry.currency,
+          country: canonicalCountry.country,
+          country_code: canonicalCountry.countryCode,
           email: formData.email.trim().toLowerCase(),
           phone: fullPhone,
           otp: cleanOtp,
@@ -223,11 +232,6 @@ export default function RegisterPage() {
 
   return (
     <div className="auth-page-container">
-      {/* Country Dropdown */}
-      <div className="auth-top-controls">
-        <CountryDropdown />
-      </div>
-
       <div className="auth-wrapper auth-wrapper-register">
         {/* Header */}
         <div className="auth-header">
@@ -419,34 +423,35 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              {/* Currency Preference */}
+              {/* Store Country & Auto-Derived Currency (driven by country.ts) */}
               <div className="form-group">
-                <label className="form-label">Store Currency *</label>
-                <select
-                  className="form-select"
-                  value={formData.currency}
-                  onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
-                  required
+                <label className="form-label">Store Country &amp; Currency *</label>
+                <CountryDropdown
+                  value={country}
+                  onChange={setCountry}
+                  fullWidth
+                  headerBadge="Store Region"
+                />
+                <div
+                  style={{
+                    fontSize: '0.76rem',
+                    color: 'var(--text-secondary)',
+                    marginTop: '6px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                  }}
                 >
-                  <option value="$">$ (USD / CAD / AUD)</option>
-                  <option value="₹">₹ (INR - India)</option>
-                  <option value="£">£ (GBP - United Kingdom)</option>
-                  <option value="€">€ (EUR - European Union)</option>
-                  <option value="AED">AED (United Arab Emirates)</option>
-                  <option value="SAR">SAR (Saudi Arabia)</option>
-                  <option value="S$">S$ (SGD - Singapore)</option>
-                  <option value="RM">RM (MYR - Malaysia)</option>
-                  <option value="Rp">Rp (IDR - Indonesia)</option>
-                  <option value="₱">₱ (PHP - Philippines)</option>
-                  <option value="฿">฿ (THB - Thailand)</option>
-                  <option value="PKR">PKR (Pakistan)</option>
-                  <option value="৳">৳ (BDT - Bangladesh)</option>
-                  <option value="LKR">LKR (Sri Lanka)</option>
-                  <option value="NPR">NPR (Nepal)</option>
-                  <option value="R">R (ZAR - South Africa)</option>
-                  <option value="₦">₦ (NGN - Nigeria)</option>
-                  <option value="KSh">KSh (KES - Kenya)</option>
-                </select>
+                  <span>
+                    Billing currency auto-set to{' '}
+                    <strong style={{ color: 'var(--primary)' }}>
+                      {country.currency} ({country.currencyCode})
+                    </strong>
+                  </span>
+                  <span>Dial code: {country.dialCode}</span>
+                </div>
               </div>
 
               {/* Business WhatsApp Phone with Fixed Country Code */}
@@ -468,11 +473,7 @@ export default function RegisterPage() {
                     placeholder="Phone number"
                     value={formData.phone}
                     onChange={(e) => {
-                      let val = e.target.value.replace(/\D/g, '');
-                      const cleanDial = country.dialCode.replace(/\D/g, '');
-                      if (val.startsWith(cleanDial) && val.length > cleanDial.length) {
-                        val = val.slice(cleanDial.length);
-                      }
+                      const val = stripDialCode(e.target.value, country);
                       setFormData({ ...formData, phone: val });
                     }}
                     onBlur={() => {

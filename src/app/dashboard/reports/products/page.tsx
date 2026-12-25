@@ -1,5 +1,7 @@
 'use client';
 
+import { DEFAULT_CURRENCY } from '@/lib/country';
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -37,7 +39,7 @@ export default function ProductsReportPage() {
     loadReport();
   }, [period]);
 
-  const currency = data?.currency || '$';
+  const currency = data?.currency || DEFAULT_CURRENCY;
   const products = data?.allProductStats || [];
   const categories = data?.categoryBreakdown || [];
   const totalUnitsSold = products.reduce((acc: number, p: any) => acc + (p.unitsSold || 0), 0);

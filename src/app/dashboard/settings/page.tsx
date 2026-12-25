@@ -23,7 +23,15 @@ import {
   FileText,
   Globe,
 } from 'lucide-react';
-import { useCountry } from '@/context/CountryContext';
+import CountryDropdown from '@/components/CountryDropdown';
+import {
+  Country,
+  DEFAULT_COUNTRY,
+  formatInternationalPhone,
+  getTenantCountryFields,
+  resolveCountry,
+  stripDialCode,
+} from '@/lib/country';
 import { BUSINESS_TYPES, getBusinessTypeDescription } from '@/lib/businessTypes';
 
 interface SettingsData {
@@ -48,6 +56,7 @@ interface SettingsData {
     provinceCode?: string;
     zip?: string;
     country?: string;
+    countryCode?: string;
     defaultEmployee?: string;
     defaultTaxName?: string;
     defaultTaxRate?: number;
@@ -72,7 +81,7 @@ interface SettingsData {
 }
 
 export default function SettingsPage() {
-  const { country } = useCountry();
+  const [storeCountry, setStoreCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [data, setData] = useState<SettingsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'business' | 'personal' | 'security'>('business');
@@ -87,13 +96,13 @@ export default function SettingsPage() {
   const [province, setProvince] = useState('');
   const [provinceCode, setProvinceCode] = useState('');
   const [zip, setZip] = useState('');
-  const [countryName, setCountryName] = useState('');
+  const [countryName, setCountryName] = useState(DEFAULT_COUNTRY.code);
   const [defaultEmployee, setDefaultEmployee] = useState('');
   const [defaultTaxName, setDefaultTaxName] = useState('GST 18%');
   const [defaultTaxRate, setDefaultTaxRate] = useState<number | string>(18);
   const [defaultTax2Name, setDefaultTax2Name] = useState('');
   const [deviceId, setDeviceId] = useState('');
-  const [currency, setCurrency] = useState('$');
+  const [currency, setCurrency] = useState(DEFAULT_COUNTRY.currency);
   const [gstNumber, setGstNumber] = useState('');
   const [showGstOnReceipt, setShowGstOnReceipt] = useState(false);
   const [enableTaxOnCheckout, setEnableTaxOnCheckout] = useState(false);
@@ -140,27 +149,26 @@ export default function SettingsPage() {
           const json = await res.json();
           setData(json);
           // Pre-populate forms
+          const resolved = resolveCountry(json.tenant);
+          const canonical = getTenantCountryFields(resolved);
+          setStoreCountry(resolved);
+          setCountryName(canonical.country);
+          setCurrency(canonical.currency);
           setBusinessName(json.tenant?.businessName || '');
           setBusinessType(json.tenant?.businessType || 'Retail shops');
-          let rawPhone = json.tenant?.phone || '';
-          const cleanDial = country.dialCode.replace(/\D/g, '');
-          if (rawPhone.startsWith(cleanDial) && rawPhone.length > cleanDial.length) {
-            rawPhone = rawPhone.slice(cleanDial.length);
-          }
-          setPhone(rawPhone);
+          const rawPhone = json.tenant?.phone || '';
+          setPhone(stripDialCode(rawPhone, resolved));
           setAddress(json.tenant?.address || '');
           setLocation(json.tenant?.location || 'Main Store');
           setCity(json.tenant?.city || '');
           setProvince(json.tenant?.province || '');
           setProvinceCode(json.tenant?.provinceCode || '');
           setZip(json.tenant?.zip || '');
-          setCountryName(json.tenant?.country || '');
           setDefaultEmployee(json.tenant?.defaultEmployee || '');
           setDefaultTaxName(json.tenant?.defaultTaxName || 'GST 18%');
           setDefaultTaxRate(json.tenant?.defaultTaxRate !== undefined ? json.tenant.defaultTaxRate : 18);
           setDefaultTax2Name(json.tenant?.defaultTax2Name || '');
           setDeviceId(json.tenant?.deviceId || '');
-          setCurrency(json.tenant?.currency || '$');
           setGstNumber(json.tenant?.gstNumber || '');
           setShowGstOnReceipt(Boolean(json.tenant?.showGstOnReceipt));
           setEnableTaxOnCheckout(Boolean(json.tenant?.enableTaxOnCheckout));
@@ -176,7 +184,14 @@ export default function SettingsPage() {
       }
     }
     loadSettings();
-  }, [country.dialCode]);
+  }, []);
+
+  const handleStoreCountryChange = (nextCountry: Country) => {
+    const canonical = getTenantCountryFields(nextCountry);
+    setStoreCountry(nextCountry);
+    setCountryName(canonical.country);
+    setCurrency(canonical.currency);
+  };
 
   // Handle Business Form Save
   const handleSaveBusiness = async (e: React.FormEvent) => {
@@ -184,12 +199,8 @@ export default function SettingsPage() {
     setSavingBusiness(true);
     setBusinessFeedback(null);
 
-    const dialDigits = country.dialCode.replace(/\D/g, '');
-    let subscriberDigits = phone.replace(/\D/g, '');
-    if (subscriberDigits.startsWith(dialDigits) && subscriberDigits.length > dialDigits.length) {
-      subscriberDigits = subscriberDigits.slice(dialDigits.length);
-    }
-    const fullPhone = subscriberDigits ? `${dialDigits}${subscriberDigits}` : phone;
+    const canonical = getTenantCountryFields(storeCountry);
+    const fullPhone = formatInternationalPhone(phone, storeCountry);
 
     try {
       const res = await fetch('/api/settings', {
@@ -205,13 +216,14 @@ export default function SettingsPage() {
           province,
           provinceCode,
           zip,
-          country: countryName,
+          country: canonical.country,
+          countryCode: canonical.countryCode,
           defaultEmployee,
           defaultTaxName,
           defaultTaxRate: Number(defaultTaxRate) || 0,
           defaultTax2Name,
           deviceId,
-          currency,
+          currency: canonical.currency,
           gstNumber,
           showGstOnReceipt,
           enableTaxOnCheckout,
@@ -240,13 +252,14 @@ export default function SettingsPage() {
             province,
             provinceCode,
             zip,
-            country: countryName,
+            country: canonical.country,
+            countryCode: canonical.countryCode,
             defaultEmployee,
             defaultTaxName,
             defaultTaxRate: Number(defaultTaxRate) || 0,
             defaultTax2Name,
             deviceId,
-            currency,
+            currency: canonical.currency,
             gstNumber,
             showGstOnReceipt,
             enableTaxOnCheckout,
@@ -550,22 +563,17 @@ export default function SettingsPage() {
                   <div className="phone-fixed-input-group">
                     <div
                       className="phone-fixed-prefix"
-                      title={`${country.name} (${country.dialCode})`}
+                      title={`${storeCountry.name} (${storeCountry.dialCode})`}
                     >
-                      <span className="phone-fixed-prefix-code">{country.code}</span>
-                      <span>{country.dialCode}</span>
+                      <span className="phone-fixed-prefix-code">{storeCountry.code}</span>
+                      <span>{storeCountry.dialCode}</span>
                     </div>
                     <input
                       type="tel"
                       className="form-input phone-fixed-input"
                       value={phone}
                       onChange={(e) => {
-                        let val = e.target.value.replace(/\D/g, '');
-                        const cleanDial = country.dialCode.replace(/\D/g, '');
-                        if (val.startsWith(cleanDial) && val.length > cleanDial.length) {
-                          val = val.slice(cleanDial.length);
-                        }
-                        setPhone(val);
+                        setPhone(stripDialCode(e.target.value, storeCountry));
                       }}
                       onBlur={() => {
                         if (typeof window !== 'undefined') window.scrollTo({ left: 0, top: window.scrollY });
@@ -577,33 +585,25 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Currency Symbol *</label>
-                  <select
-                    className="form-select"
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
-                    required
+                  <label className="form-label">Store Currency (Auto-Set from Country)</label>
+                  <div
+                    className="form-input"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      background: 'var(--bg-card-hover)',
+                      color: 'var(--text-main)',
+                      cursor: 'default',
+                    }}
                   >
-                    <option value="$">$ (USD / CAD / AUD)</option>
-                    <option value="₹">₹ (INR - India)</option>
-                    <option value="€">€ (EUR - Eurozone)</option>
-                    <option value="£">£ (GBP - United Kingdom)</option>
-                    <option value="AED">AED (UAE Dirham)</option>
-                    <option value="SAR">SAR (Saudi Riyal)</option>
-                    <option value="QAR">QAR (Qatari Riyal)</option>
-                    <option value="S$">S$ (SGD - Singapore)</option>
-                    <option value="RM">RM (MYR - Malaysia)</option>
-                    <option value="₱">₱ (PHP - Philippines)</option>
-                    <option value="৳">৳ (BDT - Bangladesh)</option>
-                    <option value="₨">₨ (PKR / LKR - Rupee)</option>
-                    <option value="¥">¥ (JPY / CNY - Japan / China)</option>
-                    <option value="CHF">CHF (Swiss Franc)</option>
-                    <option value="kr">kr (SEK / NOK / DKK - Nordic)</option>
-                    <option value="R$">R$ (BRL - Brazil)</option>
-                    <option value="R">R (ZAR - South Africa)</option>
-                    <option value="KSh">KSh (KES - Kenya)</option>
-                    <option value="₦">₦ (NGN - Nigeria)</option>
-                  </select>
+                    <span style={{ fontWeight: 700 }}>
+                      {storeCountry.currency} — {storeCountry.currencyCode}
+                    </span>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                      {storeCountry.name} ({storeCountry.dialCode})
+                    </span>
+                  </div>
                 </div>
 
                 <div className="form-group">
@@ -710,13 +710,12 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">Country</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. India or IN"
-                      value={countryName}
-                      onChange={(e) => setCountryName(e.target.value)}
+                    <label className="form-label">Country *</label>
+                    <CountryDropdown
+                      value={storeCountry}
+                      onChange={handleStoreCountryChange}
+                      fullWidth
+                      headerBadge="Store Country"
                     />
                   </div>
                 </div>

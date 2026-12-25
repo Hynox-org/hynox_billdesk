@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authCookieOptions, COOKIE_NAME, signAuthToken } from '@/lib/auth';
 import { ACCESS_COOKIE, REFRESH_COOKIE, createPublicClient, createUserClient, throwIfError } from '@/lib/supabase';
 import { fromSupabase } from '@/lib/supabase-mappers';
+import { getTenantCountryFields, resolveCountry } from '@/lib/country';
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
     const response = NextResponse.json({ success: true,
       user: { id: user.id, email: user.email, fullName: user.fullName, role: 'VENDOR' },
       tenant: { id: tenant.id, businessName: tenant.businessName, businessType: tenant.businessType,
-        phone: tenant.phone, currency: tenant.currency, trialEndsAt: tenant.trialEndsAt, plan: tenant.plan, daysRemaining: 15 } });
+        phone: tenant.phone, ...getTenantCountryFields(resolveCountry(tenant)), trialEndsAt: tenant.trialEndsAt, plan: tenant.plan, daysRemaining: 15 } });
     response.cookies.set(COOKIE_NAME, token, authCookieOptions(15 * 86400));
     response.cookies.set(ACCESS_COOKIE, data.session.access_token, authCookieOptions(data.session.expires_in));
     response.cookies.set(REFRESH_COOKIE, data.session.refresh_token, authCookieOptions(15 * 86400));

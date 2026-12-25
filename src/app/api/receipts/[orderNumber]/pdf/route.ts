@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPublicReceiptByIdentifier } from '@/lib/supabase';
 import { generateReceiptPdf } from '@/lib/pdfReceipt';
+import { resolveCountry } from '@/lib/country';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ orderNumber: string }> }) {
   try {
@@ -11,13 +12,20 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ord
     if (!order) return NextResponse.json({ error: 'Receipt not found' }, { status: 404 });
 
     const displayOrderNumber = order.order_number || clean;
+    const orderCountry = resolveCountry({
+      country: order.country,
+      countryCode: order.country_code,
+      currency: order.currency,
+    });
     const pdf = await generateReceiptPdf({
       orderNumber: displayOrderNumber,
       businessName: order.business_name || 'HYNOX Billing',
       businessType: order.business_type || '',
       businessAddress: order.business_address || '',
       businessPhone: order.business_phone || '',
-      currency: order.currency || '$',
+      currency: order.currency || orderCountry.currency,
+      country: orderCountry.code,
+      countryCode: orderCountry.dialCode,
       customerName: order.customer_name || 'Valued Customer',
       customerPhone: order.customer_phone || '',
       createdAt: order.created_at || new Date().toISOString(),

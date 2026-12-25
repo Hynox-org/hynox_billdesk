@@ -22,6 +22,7 @@ import {
   Ban,
   Check,
 } from 'lucide-react';
+import { buildWhatsAppLink, resolveCountry } from '@/lib/country';
 
 interface TenantItem {
   id: string;
@@ -30,6 +31,8 @@ interface TenantItem {
   slug: string;
   phone: string;
   currency: string;
+  country?: string;
+  countryCode?: string;
   address: string;
   status: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
   plan: 'FREE_TRIAL' | 'REGULAR' | 'PREMIUM' | 'PRO';
@@ -373,9 +376,13 @@ export default function SuperAdminPage() {
 
                       <td style={{ padding: '14px 18px' }}>
                         <a
-                          href={`https://wa.me/${t.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
-                            `Hello ${t.businessName}, this is HYNOX Billing Super Admin regarding your account.`
-                          )}`}
+                          href={
+                            buildWhatsAppLink(
+                              t.phone,
+                              `Hello ${t.businessName}, this is HYNOX Billing Super Admin regarding your account.`,
+                              resolveCountry(t)
+                            ).url
+                          }
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{
@@ -432,7 +439,7 @@ export default function SuperAdminPage() {
                       <td className="admin-col-stats" style={{ padding: '14px 18px' }}>
                         <div>{t.productCount} products</div>
                         <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                          {t.totalOrders} orders ({t.currency || '$'}{t.totalGmv.toFixed(2)})
+                          {t.totalOrders} orders ({resolveCountry(t).currency}{t.totalGmv.toFixed(2)})
                         </div>
                       </td>
 

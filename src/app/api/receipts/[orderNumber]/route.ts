@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPublicReceiptByIdentifier } from '@/lib/supabase';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
 import { getAuthenticatedUserAndTenant } from '@/lib/auth';
+import { getDialDigits, resolveCountry } from '@/lib/country';
 
 export async function GET(
   req: NextRequest,
@@ -39,12 +40,19 @@ export async function GET(
     const receiptUrl = `${base}/receipt/${encodeURIComponent(displayOrderNumber)}`;
     const pdfUrl = `${base}/api/receipts/${encodeURIComponent(displayOrderNumber)}/pdf`;
 
+    const orderCountry = resolveCountry({
+      country: order.country || auth.tenant?.country,
+      countryCode: order.country_code || auth.tenant?.countryCode,
+      currency: order.currency || auth.tenant?.currency,
+    });
     const shared = generateWhatsAppUrl({
       businessName: order.business_name || 'HYNOX Store',
       businessType: order.business_type || '',
       businessPhone: order.business_phone || '',
       businessAddress: order.business_address || '',
-      currency: order.currency || '$',
+      currency: order.currency || orderCountry.currency,
+      country: orderCountry.code,
+      defaultCountryCode: getDialDigits(orderCountry),
       orderNumber: displayOrderNumber,
       customerName: order.customer_name || 'Valued Customer',
       customerPhone: order.customer_phone || '',

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
+import { DEFAULT_CURRENCY, getCurrencyCode, normalizePhoneForWhatsApp, resolveCountry } from '@/lib/country';
 import {
   Receipt,
   Search,
@@ -232,7 +233,7 @@ export default function OrdersPage() {
   const router = useRouter();
 
   const [orders, setOrders] = useState<Order[]>([]);
-  const [currency, setCurrency] = useState('$');
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [tenantInfo, setTenantInfo] = useState<TenantExportInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -475,30 +476,8 @@ export default function OrdersPage() {
 
   // Export Helpers
   const normalizeCurrencyCode = (symbolOrCode?: string): string => {
-    if (!symbolOrCode) return 'INR';
-    const clean = symbolOrCode.trim();
-    const map: Record<string, string> = {
-      '₹': 'INR',
-      '$': 'USD',
-      '€': 'EUR',
-      '£': 'GBP',
-      'AED': 'AED',
-      'SAR': 'SAR',
-      'QAR': 'QAR',
-      'S$': 'SGD',
-      'RM': 'MYR',
-      '₱': 'PHP',
-      '৳': 'BDT',
-      '₨': 'PKR',
-      '¥': 'JPY',
-      'CHF': 'CHF',
-      'kr': 'SEK',
-      'R$': 'BRL',
-      'R': 'ZAR',
-      'KSh': 'KES',
-      '₦': 'NGN',
-    };
-    return map[clean] || clean;
+    const resolvedCountry = resolveCountry(tenantInfo);
+    return getCurrencyCode(symbolOrCode || currency, resolvedCountry);
   };
 
   const formatCSVDate = (dateVal?: string | Date | number): string => {
@@ -581,7 +560,10 @@ export default function OrdersPage() {
         (o.paymentMethod === 'COD' ? 'CASH ON DELIVERY' : 'Store POS / Walk-in');
 
       const customerName = o.customerName || 'Valued Customer';
-      const cleanCustomerPhone = o.customerPhone ? o.customerPhone.replace(/^\+/, '') : '';
+      const tenantCountry = resolveCountry(tenantInfo);
+      const cleanCustomerPhone = o.customerPhone
+        ? normalizePhoneForWhatsApp(o.customerPhone, tenantCountry)
+        : '';
       const billingName = o.billingName || customerName;
       const streetAddress = o.billingStreet || o.billingAddress1 || tenantInfo?.address || '';
       const billingStreet = streetAddress;
@@ -591,8 +573,8 @@ export default function OrdersPage() {
       const billingCity = o.billingCity || tenantInfo?.city || '';
       const rawZip = o.billingZip || tenantInfo?.zip || '';
       const billingZip = rawZip ? (rawZip.startsWith("'") ? rawZip : `'${rawZip}`) : '';
-      const billingProvince = o.billingProvince || tenantInfo?.provinceCode || 'TN';
-      const billingCountry = o.billingCountry || tenantInfo?.country || 'IN';
+      const billingProvince = o.billingProvince || tenantInfo?.provinceCode || '';
+      const billingCountry = o.billingCountry || resolveCountry(tenantInfo).code;
       const billingPhone = o.billingPhone
         ? o.billingPhone.replace(/^\+/, '')
         : cleanCustomerPhone;

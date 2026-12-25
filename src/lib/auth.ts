@@ -23,6 +23,7 @@ export interface ProfileRecord extends Record<string, any> {
 export interface TenantRecord extends Record<string, any> {
   _id: string; id: string; plan: 'FREE_TRIAL' | 'REGULAR' | 'PREMIUM' | 'PRO';
   status: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED'; trialEndsAt: string; proExpiresAt?: string | null;
+  country?: string | null; countryCode?: string | null; country_code?: string | null; currency?: string | null;
 }
 
 export interface TenantTrialInfo {

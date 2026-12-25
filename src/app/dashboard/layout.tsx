@@ -19,7 +19,7 @@ import {
   BarChart3,
   ChevronRight,
 } from 'lucide-react';
-import CountryDropdown from '@/components/CountryDropdown';
+import { resolveCountry } from '@/lib/country';
 
 interface AuthState {
   user: {
@@ -35,6 +35,8 @@ interface AuthState {
     slug: string;
     phone: string;
     currency: string;
+    country?: string;
+    countryCode?: string;
     plan: string;
     status: string;
     daysRemaining: number;
@@ -136,7 +138,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {tenant?.businessName || 'My Business'}
               </div>
               <div className="dashboard-brand-subtitle">
-                {tenant?.businessName || 'Store'}{tenant?.businessType ? ` • ${tenant.businessType}` : ''} • {tenant?.currency || '$'}
+                {tenant?.businessName || 'Store'}{tenant?.businessType ? ` • ${tenant.businessType}` : ''} • {resolveCountry(tenant).currency}
               </div>
             </div>
           </Link>
@@ -196,9 +198,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </nav>
         )}
 
-        {/* Right Actions: Region + Logout (Theme switcher hidden) */}
+        {/* Right Actions: Logout (Region managed in Store Settings) */}
         <div className="dashboard-right-actions">
-          <CountryDropdown />
           <button
             onClick={handleLogout}
             className="btn btn-secondary btn-sm dashboard-logout-btn"

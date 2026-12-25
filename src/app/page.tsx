@@ -15,14 +15,15 @@ import {
 } from 'lucide-react';
 import CountryDropdown from '@/components/CountryDropdown';
 import { useCountry } from '@/context/CountryContext';
+import { DEFAULT_CURRENCY, resolveCountry } from '@/lib/country';
 
 export default function LandingPage() {
   const { country } = useCountry();
-  const [currency, setCurrency] = React.useState(country.currency || '$');
+  const [currency, setCurrency] = React.useState(country.currency || DEFAULT_CURRENCY);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   React.useEffect(() => {
-    setCurrency(country.currency || '$');
+    setCurrency(country.currency || DEFAULT_CURRENCY);
   }, [country.currency]);
 
   React.useEffect(() => {
@@ -31,8 +32,8 @@ export default function LandingPage() {
         const res = await fetch('/api/auth/me');
         if (res.ok) {
           const data = await res.json();
-          if (data.tenant?.currency) {
-            setCurrency(data.tenant.currency);
+          if (data.tenant) {
+            setCurrency(resolveCountry(data.tenant).currency);
           }
         }
       } catch {

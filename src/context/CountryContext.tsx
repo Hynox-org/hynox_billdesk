@@ -1,7 +1,13 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
-import { Country, COUNTRIES, DEFAULT_COUNTRY, detectBrowserCountry, getCountryByCode } from '@/lib/country';
+import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
+import {
+  Country,
+  COUNTRIES,
+  DEFAULT_COUNTRY,
+  detectBrowserCountry,
+  getCountryByCode,
+} from '@/lib/country';
 
 interface CountryContextType {
   country: Country;
@@ -19,15 +25,11 @@ const CountryContext = createContext<CountryContextType>({
 
 export function CountryProvider({ children }: { children: React.ReactNode }) {
   const [country, setCountryState] = useState<Country>(DEFAULT_COUNTRY);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // Detect country from browser on client mount
     const detected = detectBrowserCountry();
     setCountryState(detected);
-    setMounted(true);
 
-    // Sync across browser tabs or external events
     const handleStorage = (e: StorageEvent) => {
       if ((e.key === 'hynox_billing_country_code' || e.key === 'billdesk_country_code') && e.newValue) {
         setCountryState(getCountryByCode(e.newValue));
@@ -52,7 +54,7 @@ export function CountryProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const setCountry = (newCountry: Country) => {
+  const setCountry = useCallback((newCountry: Country) => {
     setCountryState(newCountry);
     try {
       localStorage.setItem('hynox_billing_country_code', newCountry.code);
@@ -62,12 +64,14 @@ export function CountryProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage errors
     }
-  };
+  }, []);
 
-  const setCountryByCode = (code: string) => {
-    const matched = getCountryByCode(code);
-    setCountry(matched);
-  };
+  const setCountryByCode = useCallback(
+    (code: string) => {
+      setCountry(getCountryByCode(code));
+    },
+    [setCountry]
+  );
 
   const contextValue = useMemo(
     () => ({
@@ -76,7 +80,7 @@ export function CountryProvider({ children }: { children: React.ReactNode }) {
       setCountryByCode,
       countries: COUNTRIES,
     }),
-    [country]
+    [country, setCountry, setCountryByCode]
   );
 
   return (

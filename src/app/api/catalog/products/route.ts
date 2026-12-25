@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUserAndTenant } from '@/lib/auth';
 import { fromSupabase, rowsFromSupabase, toSupabase } from '@/lib/supabase-mappers';
+import { resolveCountry } from '@/lib/country';
 
 export async function GET(req: NextRequest) {
   const auth = await getAuthenticatedUserAndTenant();
@@ -11,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (params.get('availableOnly') === 'true') query = query.eq('is_available', true);
   const { data, error } = await query;
   const products = rowsFromSupabase(data).map((p: any) => ({ ...p, categoryId: p.category ? { _id: p.category.id, ...p.category } : p.categoryId }));
-  return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ success: true, products, currency: auth.tenant.currency || '$' });
+  return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ success: true, products, currency: resolveCountry(auth.tenant).currency });
 }
 
 export async function POST(req: NextRequest) {

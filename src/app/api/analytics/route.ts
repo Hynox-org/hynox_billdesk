@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUserAndTenant } from '@/lib/auth';
+import { resolveCountry } from '@/lib/country';
 import { rowsFromSupabase } from '@/lib/supabase-mappers';
 
 export async function GET(req: NextRequest) {
@@ -276,7 +277,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      currency: auth.tenant.currency || '$',
+      currency: resolveCountry(auth.tenant).currency,
       businessName: auth.tenant.businessName,
       businessType: auth.tenant.businessType || 'Retail shops',
       period,

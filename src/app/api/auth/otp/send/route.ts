@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createPublicClient } from '@/lib/supabase';
+import { formatInternationalPhone, getTenantCountryFields, resolveCountry } from '@/lib/country';
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,7 +12,21 @@ export async function POST(req: NextRequest) {
     let error: { message: string } | null = null;
     if (type === 'REGISTER') {
       if (!password || String(password).length < 6) return NextResponse.json({ error: 'Password must be at least 6 characters long' }, { status: 400 });
-      ({ error } = await supabase.auth.signUp({ email: normalizedEmail, password, options: { data: metadata || {} } }));
+      const rawMeta = metadata || {};
+      const resolvedCountry = resolveCountry({
+        country: rawMeta.country,
+        countryCode: rawMeta.country_code || rawMeta.countryCode,
+        currency: rawMeta.currency,
+      });
+      const canonical = getTenantCountryFields(resolvedCountry);
+      const normalizedMeta = {
+        ...rawMeta,
+        country: canonical.country,
+        country_code: canonical.countryCode,
+        currency: canonical.currency,
+        phone: rawMeta.phone ? formatInternationalPhone(String(rawMeta.phone), resolvedCountry) : '',
+      };
+      ({ error } = await supabase.auth.signUp({ email: normalizedEmail, password, options: { data: normalizedMeta } }));
       if (error && error.message.toLowerCase().includes('already registered')) {
         const resendResult = await supabase.auth.resend({ type: 'signup', email: normalizedEmail });
         if (!resendResult.error) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUserAndTenant } from '@/lib/auth';
 import { fromSupabase, rowsFromSupabase } from '@/lib/supabase-mappers';
 import { generateWhatsAppUrl } from '@/lib/whatsapp';
+import { getDialDigits, getTenantCountryFields, resolveCountry } from '@/lib/country';
 
 const receiptUrls = (req: NextRequest, orderNumber: string) => {
   const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || 'localhost:3000';
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
   const orders = rowsFromSupabase(data); const total = (todayRows || []).reduce((sum, row) => sum + Number(row.total_amount || 0), 0);
   return NextResponse.json({ success: true, orders, pagination: { page, limit, totalCount: count || 0, totalPages: Math.ceil((count || 0) / limit) },
     stats: { todayRevenue: Number(total.toFixed(2)), todayCount: todayRows?.length || 0, avgOrder: todayRows?.length ? Number((total / todayRows.length).toFixed(2)) : 0 },
-    currency: auth.tenant.currency || '$', tenant: auth.tenant });
+    currency: resolveCountry(auth.tenant).currency, tenant: { ...auth.tenant, ...getTenantCountryFields(resolveCountry(auth.tenant)) } });
 }
 
 export async function POST(req: NextRequest) {
@@ -36,12 +37,14 @@ export async function POST(req: NextRequest) {
   const { data, error } = await auth.supabase.from('orders').select('*').eq('id', orderId).maybeSingle();
   if (error || !data) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   const order: any = fromSupabase(data); const urls = receiptUrls(req, order.orderNumber);
+  const tenantCountry = resolveCountry(auth.tenant);
   const shared = generateWhatsAppUrl({ businessName: auth.tenant.businessName, businessType: auth.tenant.businessType || '',
-    businessPhone: auth.tenant.phone, businessAddress: auth.tenant.address, currency: order.currency, orderNumber: order.orderNumber,
+    businessPhone: auth.tenant.phone, businessAddress: auth.tenant.address, currency: order.currency || tenantCountry.currency,
+    country: tenantCountry.code, orderNumber: order.orderNumber,
     customerName: order.customerName, customerPhone: order.customerPhone, createdAt: new Date(order.createdAt), items: order.items,
     subtotal: Number(order.subtotal), tax: Number(order.tax), discount: Number(order.discount), totalAmount: Number(order.totalAmount),
     paymentStatus: order.paymentStatus, paymentMethod: order.paymentMethod, paymentReference: order.paymentReference,
-    employee: order.employee, notes: order.notes, defaultCountryCode: auth.tenant.countryCode || '91', gstNumber: auth.tenant.gstNumber,
+    employee: order.employee, notes: order.notes, defaultCountryCode: getDialDigits(tenantCountry), gstNumber: auth.tenant.gstNumber,
     showGstOnReceipt: Boolean(auth.tenant.showGstOnReceipt), googleProfileUrl: auth.tenant.googleProfileUrl,
     showGoogleReviewOnReceipt: Boolean(auth.tenant.showGoogleReviewOnReceipt), ...urls });
   return NextResponse.json({ success: true, whatsappUrl: shared.url, cleanPhone: shared.cleanPhone, rawReceiptText: shared.rawText, ...urls });

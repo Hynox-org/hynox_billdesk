@@ -1,4 +1,5 @@
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { getPdfCurrency, resolveCountry } from '@/lib/country';
 
 export interface ReceiptPdfItem {
   productName: string;
@@ -15,6 +16,8 @@ export interface ReceiptPdfData {
   businessAddress?: string;
   businessPhone?: string;
   currency: string;
+  country?: string;
+  countryCode?: string;
   customerName?: string;
   customerPhone?: string;
   createdAt: Date | string;
@@ -55,11 +58,11 @@ function safePdfText(text: string | undefined | null): string {
     .trim();
 }
 
-function safePdfCurrency(curr: string | undefined | null): string {
-  if (!curr) return '$';
-  if (curr.includes('₹') || curr === '₹') return 'Rs.';
-  const cleaned = curr.replace(/[^\x20-\x7E\xA0-\xFF]/g, '').trim();
-  return cleaned || '$';
+function safePdfCurrency(
+  curr: string | undefined | null,
+  countryHint?: { country?: string; countryCode?: string; currency?: string }
+): string {
+  return getPdfCurrency(curr, countryHint ? resolveCountry(countryHint) : undefined);
 }
 
 /**
@@ -149,7 +152,11 @@ export async function generateReceiptPdf(data: ReceiptPdfData): Promise<Uint8Arr
   const courierBold = await doc.embedFont(StandardFonts.CourierBold);
   const helveticaBold = await doc.embedFont(StandardFonts.HelveticaBold);
 
-  const curr = safePdfCurrency(data.currency);
+  const curr = safePdfCurrency(data.currency, {
+    country: data.country,
+    countryCode: data.countryCode,
+    currency: data.currency,
+  });
 
   // 1. Calculate Dynamic Receipt Page Height accurately
   let estimatedHeight = 0;

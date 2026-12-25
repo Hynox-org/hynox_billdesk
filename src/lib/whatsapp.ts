@@ -1,18 +1,22 @@
+import {
+  DEFAULT_COUNTRY,
+  buildWhatsAppLink,
+  getCurrencySymbol,
+  getDialDigits,
+  normalizePhoneForWhatsApp,
+  resolveCountry,
+} from '@/lib/country';
+
 /**
- * Sanitizes phone numbers for WhatsApp wa.me links.
- * Strips all non-digit characters (+, -, spaces, parentheses).
- * If the user enters a 10-digit number without country code, prefixes with defaultCountryCode.
+ * Sanitizes phone numbers for WhatsApp wa.me links using country.ts.
+ * Strips non-digit characters and prefixes local numbers with the resolved
+ * country dial code (defaults to DEFAULT_COUNTRY = India / 91).
  */
-export function sanitizeWhatsAppPhone(phone: string, defaultCountryCode: string = '1'): string {
-  const digitsOnly = phone.replace(/\D/g, '');
-  if (!digitsOnly) return '';
-
-  // If 10 digits (common for US, India, etc.), prepend country code if not present
-  if (digitsOnly.length === 10) {
-    return `${defaultCountryCode.replace(/\D/g, '')}${digitsOnly}`;
-  }
-
-  return digitsOnly;
+export function sanitizeWhatsAppPhone(
+  phone: string,
+  defaultCountryCode: string = getDialDigits(DEFAULT_COUNTRY)
+): string {
+  return normalizePhoneForWhatsApp(phone, defaultCountryCode);
 }
 
 export interface ReceiptItem {
@@ -29,7 +33,8 @@ export interface ReceiptOptions {
   businessPhone?: string;
   businessAddress?: string;
   businessEmail?: string;
-  currency: string;
+  currency?: string;
+  country?: string;
   orderNumber: string;
   customerName?: string;
   customerPhone: string;
@@ -63,7 +68,6 @@ export function buildWhatsAppReceiptText(options: ReceiptOptions): string {
     businessName,
     orderNumber,
     customerName,
-    currency = '$',
     totalAmount,
     discount,
     tax,
@@ -75,10 +79,18 @@ export function buildWhatsAppReceiptText(options: ReceiptOptions): string {
     showGoogleReviewOnReceipt,
   } = options;
 
+  const resolvedCountry = resolveCountry({
+    country: options.country,
+    countryCode: options.defaultCountryCode,
+    currency: options.currency,
+  });
+  const currency = options.currency?.trim() || getCurrencySymbol(resolvedCountry);
+
   const candidateLink = (pdfUrl && pdfUrl.trim()) || (receiptUrl && receiptUrl.trim()) || '';
-  const downloadLink = candidateLink.includes('/receipt/') && !candidateLink.endsWith('/pdf')
-    ? candidateLink.replace(/\/receipt\//, '/api/receipts/') + '/pdf'
-    : candidateLink;
+  const downloadLink =
+    candidateLink.includes('/receipt/') && !candidateLink.endsWith('/pdf')
+      ? candidateLink.replace(/\/receipt\//, '/api/receipts/') + '/pdf'
+      : candidateLink;
   const customerGreeting = customerName && customerName.trim() ? customerName.trim() : 'Customer';
   const cleanBusinessName = businessName && businessName.trim() ? businessName.trim() : 'our store';
 
@@ -91,7 +103,6 @@ export function buildWhatsAppReceiptText(options: ReceiptOptions): string {
     messageParts.push(`*GSTIN:* ${gstNumber.trim().toUpperCase()}`);
   }
 
-  // Matching Order Summary
   const summaryParts: string[] = [];
   if (typeof totalAmount === 'number') {
     summaryParts.push(`*Total Amount:* ${currency}${totalAmount.toFixed(2)}`);
@@ -121,20 +132,28 @@ export function buildWhatsAppReceiptText(options: ReceiptOptions): string {
 }
 
 /**
- * Generates the clickable wa.me URL
+ * Generates the clickable wa.me URL using country.ts normalization.
  */
 export function generateWhatsAppUrl(options: ReceiptOptions): {
   cleanPhone: string;
   url: string;
   rawText: string;
 } {
-  const cleanPhone = sanitizeWhatsAppPhone(
+  const resolvedCountry = resolveCountry({
+    country: options.country,
+    countryCode: options.defaultCountryCode,
+    currency: options.currency,
+  });
+  const rawText = buildWhatsAppReceiptText({
+    ...options,
+    currency: options.currency?.trim() || resolvedCountry.currency,
+    defaultCountryCode: options.defaultCountryCode || getDialDigits(resolvedCountry),
+  });
+  const { cleanPhone, url } = buildWhatsAppLink(
     options.customerPhone,
-    options.defaultCountryCode || '91'
+    rawText,
+    resolvedCountry
   );
-  const rawText = buildWhatsAppReceiptText(options);
-  const encodedText = encodeURIComponent(rawText);
-  const url = `https://wa.me/${cleanPhone}?text=${encodedText}`;
 
   return { cleanPhone, url, rawText };
 }

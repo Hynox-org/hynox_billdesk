@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUserAndTenant } from '@/lib/auth';
+import { getTenantCountryFields, resolveCountry } from '@/lib/country';
 
 export async function GET() {
   try {
@@ -25,7 +26,7 @@ export async function GET() {
             businessType: tenant.businessType || 'Retail shops',
             slug: tenant.slug,
             phone: tenant.phone,
-            currency: tenant.currency,
+            ...getTenantCountryFields(resolveCountry(tenant)),
             address: tenant.address,
             defaultTaxName: tenant.defaultTaxName || 'GST 18%',
             defaultTaxRate: tenant.defaultTaxRate !== undefined ? tenant.defaultTaxRate : 18,

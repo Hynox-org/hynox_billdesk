@@ -2,7 +2,8 @@
 
 import { DEFAULT_CURRENCY } from '@/lib/country';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useSnackbar } from '@/context/SnackbarContext';
 import Link from 'next/link';
 import {
   TrendingUp,
@@ -99,6 +100,8 @@ interface AnalyticsData {
 }
 
 export default function VendorDashboardPage() {
+  const { showWarning, showError } = useSnackbar();
+  const stockAlertShownRef = useRef(false);
   const [period, setPeriod] = useState<'today' | '7d' | '30d' | 'all'>('30d');
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,9 +114,23 @@ export default function VendorDashboardPage() {
       if (res.ok) {
         const json = await res.json();
         setData(json);
+        if (!stockAlertShownRef.current) {
+          const outCount = json?.inventoryHealth?.outOfStockCount ?? 0;
+          const lowCount = json?.inventoryHealth?.lowStockCount ?? 0;
+          if (outCount > 0) {
+            stockAlertShownRef.current = true;
+            showWarning(`${outCount} item(s) are completely out of stock.`);
+          } else if (lowCount > 0) {
+            stockAlertShownRef.current = true;
+            showWarning(`${lowCount} item(s) have reached reorder thresholds.`);
+          }
+        }
+      } else {
+        showError('Failed to load dashboard analytics.');
       }
     } catch (err) {
       console.error('Error fetching analytics:', err);
+      showError('Error loading dashboard analytics.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -879,31 +896,14 @@ export default function VendorDashboardPage() {
                 </div>
               </div>
 
-              {/* Critical Alert Banner / Ticker */}
-              {(data?.inventoryHealth?.lowStockCount ?? 0) > 0 || (data?.inventoryHealth?.outOfStockCount ?? 0) > 0 ? (
-                <div className="dashboard-alert-banner" style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <AlertCircle size={17} style={{ flexShrink: 0 }} />
-                    <span>
-                      {(data?.inventoryHealth?.outOfStockCount ?? 0) > 0
-                        ? `${data?.inventoryHealth?.outOfStockCount} item(s) are completely out of stock.`
-                        : `${data?.inventoryHealth?.lowStockCount} item(s) have reached reorder thresholds.`}
+              {/* Compact out-of-stock item chips (warnings surfaced via snackbar) */}
+              {(data?.inventoryHealth?.outOfStockList?.length || 0) > 0 && (
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
+                  {data?.inventoryHealth?.outOfStockList?.slice(0, 3).map((item) => (
+                    <span key={item._id} className="dashboard-critical-item-chip">
+                      <strong>{item.name}</strong>: 0 units
                     </span>
-                  </div>
-                  {(data?.inventoryHealth?.outOfStockList?.length || 0) > 0 && (
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
-                      {data?.inventoryHealth?.outOfStockList?.slice(0, 3).map((item) => (
-                        <span key={item._id} className="dashboard-critical-item-chip">
-                          <strong>{item.name}</strong>: 0 units
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="dashboard-alert-banner-ok">
-                  <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
-                  <span>All tracked catalog items are currently within safe operational inventory levels.</span>
+                  ))}
                 </div>
               )}
             </div>

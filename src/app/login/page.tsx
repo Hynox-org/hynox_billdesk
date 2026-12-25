@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useSnackbar } from '@/context/SnackbarContext';
 import {
   Zap,
   Lock,
@@ -19,14 +20,13 @@ type AuthMode = 'LOGIN' | 'FORGOT_EMAIL' | 'FORGOT_VERIFY';
 
 export default function LoginPage() {
   const router = useRouter();
+  const { showError, showSuccess } = useSnackbar();
   const [mode, setMode] = useState<AuthMode>('LOGIN');
 
   // Login Form State
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Forgot Password State
   const [forgotEmail, setForgotEmail] = useState('');
@@ -52,8 +52,6 @@ export default function LoginPage() {
   // Handle Standard Login
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessMsg(null);
     setLoading(true);
 
     try {
@@ -78,7 +76,7 @@ export default function LoginPage() {
         router.push('/dashboard/pos');
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to authenticate');
+      showError(err.message || 'Failed to authenticate');
     } finally {
       setLoading(false);
     }
@@ -87,11 +85,9 @@ export default function LoginPage() {
   // Step 1: Send Password Reset OTP
   const handleRequestForgotOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessMsg(null);
 
     if (!forgotEmail.trim()) {
-      setError('Please enter your account email address');
+      showError('Please enter your account email address');
       return;
     }
 
@@ -117,9 +113,9 @@ export default function LoginPage() {
       setOtp('');
       setNewPassword('');
       setConfirmPassword('');
-      setSuccessMsg(`A 6-digit reset code was dispatched to ${forgotEmail.trim()}`);
+      showSuccess(`A 6-digit reset code was dispatched to ${forgotEmail.trim()}`);
     } catch (err: any) {
-      setError(err.message || 'Error sending reset code');
+      showError(err.message || 'Error sending reset code');
     } finally {
       setLoading(false);
     }
@@ -128,7 +124,6 @@ export default function LoginPage() {
   // Resend Forgot Password OTP
   const handleResendForgotOtp = async () => {
     if (resendCooldown > 0 || resending) return;
-    setError(null);
     setResending(true);
 
     try {
@@ -147,9 +142,9 @@ export default function LoginPage() {
       }
 
       setResendCooldown(60);
-      setSuccessMsg('A fresh verification code has been dispatched to your email.');
+      showSuccess('A fresh verification code has been dispatched to your email.');
     } catch (err: any) {
-      setError(err.message || 'Error resending code');
+      showError(err.message || 'Error resending code');
     } finally {
       setResending(false);
     }
@@ -158,21 +153,19 @@ export default function LoginPage() {
   // Step 2: Submit OTP & Reset Password
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessMsg(null);
 
     if (!otp || otp.trim().length !== 6) {
-      setError('Please enter the 6-digit verification code from your email');
+      showError('Please enter the 6-digit verification code from your email');
       return;
     }
 
     if (!newPassword || newPassword.length < 6) {
-      setError('New password must be at least 6 characters in length');
+      showError('New password must be at least 6 characters in length');
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError('New password and confirmation password do not match');
+      showError('New password and confirmation password do not match');
       return;
     }
 
@@ -199,9 +192,9 @@ export default function LoginPage() {
       setMode('LOGIN');
       setEmail(forgotEmail.trim());
       setPassword('');
-      setSuccessMsg('Your password has been successfully reset. Please sign in with your new password.');
+      showSuccess('Your password has been successfully reset. Please sign in with your new password.');
     } catch (err: any) {
-      setError(err.message || 'Error resetting password');
+      showError(err.message || 'Error resetting password');
     } finally {
       setLoading(false);
     }
@@ -235,22 +228,6 @@ export default function LoginPage() {
 
         {/* Card */}
         <div className="glass-panel auth-card">
-          {/* Error Banner */}
-          {error && (
-            <div className="auth-banner-error">
-              <AlertCircle size={18} style={{ flexShrink: 0 }} />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Success Banner */}
-          {successMsg && (
-            <div className="auth-banner-success">
-              <CheckCircle2 size={18} style={{ color: 'var(--whatsapp)', flexShrink: 0 }} />
-              <span>{successMsg}</span>
-            </div>
-          )}
-
           {/* MODE 1: Standard Login Form */}
           {mode === 'LOGIN' && (
             <form onSubmit={handleLogin}>
@@ -287,8 +264,6 @@ export default function LoginPage() {
                     onClick={() => {
                       setMode('FORGOT_EMAIL');
                       setForgotEmail(email);
-                      setError(null);
-                      setSuccessMsg(null);
                     }}
                     className="auth-forgot-link"
                   >
@@ -373,8 +348,6 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setMode('LOGIN');
-                    setError(null);
-                    setSuccessMsg(null);
                   }}
                   className="btn btn-secondary btn-sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -487,7 +460,6 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setMode('FORGOT_EMAIL');
-                    setError(null);
                   }}
                   className="btn btn-secondary btn-sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}

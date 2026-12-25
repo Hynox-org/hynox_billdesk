@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, ExternalLink, Lock, MessageSquare, RefreshCw, Sparkles } from 'lucide-react';
 import { DEFAULT_COUNTRY, buildWhatsAppLink } from '@/lib/country';
+import { useSnackbar } from '@/context/SnackbarContext';
 
 type Plan = { id: 'REGULAR' | 'PREMIUM'; name: string; price: number; duration: string; days: number; description: string; featured?: boolean };
 type TenantSummary = { businessName?: string };
@@ -13,6 +14,7 @@ const plans: readonly Plan[] = [
 ] as const;
 
 export default function PaywallPage() {
+  const { showInfo } = useSnackbar();
   const [tenant, setTenant] = useState<TenantSummary | null>(null);
   const [selected, setSelected] = useState<Plan['id']>('PREMIUM');
 
@@ -53,7 +55,11 @@ export default function PaywallPage() {
 
       <div className="glass-panel" style={{ padding: 24, textAlign: 'left' }}>
         <button type="button" className="btn btn-primary btn-lg" style={{ width: '100%', justifyContent: 'center' }}
-          onClick={() => window.alert(`Online payment for the ${plan.name} plan (₹${plan.price}) is coming soon. No charge was made and access was not changed.`)}>
+          onClick={() =>
+            showInfo(
+              `Online payment for the ${plan.name} plan (${DEFAULT_COUNTRY.currency}${plan.price}) is coming soon. No charge was made and access was not changed.`
+            )
+          }>
           Pay ₹{plan.price} · {plan.name} <span style={{ fontSize: '.75rem', opacity: .8 }}>(Coming Soon)</span>
         </button>
         <p style={{ color: 'var(--text-muted)', fontSize: '.82rem', textAlign: 'center', margin: '10px 0 18px' }}>This is a payment placeholder. It never activates access without admin verification.</p>

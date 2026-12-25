@@ -23,6 +23,7 @@ import {
   Check,
 } from 'lucide-react';
 import { buildWhatsAppLink, resolveCountry } from '@/lib/country';
+import { useSnackbar } from '@/context/SnackbarContext';
 
 interface TenantItem {
   id: string;
@@ -65,12 +66,12 @@ interface Stats {
 
 export default function SuperAdminPage() {
   const router = useRouter();
+  const { showSuccess, showError } = useSnackbar();
   const [tenants, setTenants] = useState<TenantItem[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [notification, setNotification] = useState<string | null>(null);
 
   const fetchAdminData = async () => {
     try {
@@ -84,8 +85,8 @@ export default function SuperAdminPage() {
         setTenants(data.tenants || []);
         setStats(data.stats || null);
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      showError(err?.message || 'Failed to load tenants data');
     } finally {
       setLoading(false);
     }
@@ -94,11 +95,6 @@ export default function SuperAdminPage() {
   useEffect(() => {
     fetchAdminData();
   }, [router]);
-
-  const notify = (msg: string) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(null), 4000);
-  };
 
   const handleAction = async (tenantId: string, action: string, extra?: Record<string, any>) => {
     setActionLoading(`${tenantId}-${action}`);
@@ -111,10 +107,10 @@ export default function SuperAdminPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
-      notify(data.message || 'Action completed successfully');
+      showSuccess(data.message || 'Action completed successfully');
       fetchAdminData();
     } catch (err: any) {
-      notify(err.message || 'Action failed');
+      showError(err.message || 'Action failed');
     } finally {
       setActionLoading(null);
     }
@@ -199,25 +195,6 @@ export default function SuperAdminPage() {
 
       {/* Main Admin Surface */}
       <main style={{ flex: 1, padding: '32px 24px', maxWidth: '1440px', width: '100%', margin: '0 auto' }}>
-        {notification && (
-          <div
-            style={{
-              background: 'rgba(16, 185, 129, 0.15)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              color: '#34d399',
-              padding: '12px 18px',
-              borderRadius: '10px',
-              marginBottom: '24px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              fontWeight: 600,
-            }}
-          >
-            <Check size={18} />
-            <span>{notification}</span>
-          </div>
-        )}
 
         {/* Global KPIs */}
         {stats && (

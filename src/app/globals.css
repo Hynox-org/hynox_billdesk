@@ -78,6 +78,15 @@
   --danger: #ef4444;
   --danger-hover: #dc2626;
   --danger-light: rgba(239, 68, 68, 0.12);
+  --danger-border: rgba(239, 68, 68, 0.35);
+
+  /* Warning & Info Semantic Tokens */
+  --warning: #d97706;
+  --warning-light: rgba(217, 119, 6, 0.12);
+  --warning-border: rgba(217, 119, 6, 0.35);
+  --info: var(--color-primary);
+  --info-light: var(--color-light-green);
+  --info-border: rgba(8, 127, 91, 0.32);
 
   --deep-badge-bg: var(--color-light-green);
   --deep-badge-border: rgba(8, 127, 91, 0.45);
@@ -7362,3 +7371,160 @@ nextjs-portal,
 }
 
 
+
+
+/* ========================================================================= */
+/* Global Snackbar Notification System (Responsive + Dynamic Theme Tokens)   */
+/* ========================================================================= */
+@keyframes snackbarSlideInDesktop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes snackbarSlideInMobile {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.snackbar-viewport {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 10050;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(400px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.snackbar-item {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  border: 1px solid var(--border-medium);
+  border-left-width: 4px;
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  animation: snackbarSlideInDesktop 0.22s ease-out;
+}
+
+.snackbar-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  margin-top: 1px;
+}
+
+.snackbar-message {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+  padding-top: 2px;
+}
+
+.snackbar-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  margin-top: 1px;
+}
+
+.snackbar-close:hover {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.snackbar-success {
+  border-color: var(--green-badge-border);
+  border-left-color: var(--primary);
+}
+.snackbar-success .snackbar-icon-wrap {
+  background: var(--green-badge-bg);
+  color: var(--primary);
+}
+
+.snackbar-error {
+  border-color: var(--danger-border);
+  border-left-color: var(--danger);
+}
+.snackbar-error .snackbar-icon-wrap {
+  background: var(--danger-light);
+  color: var(--danger);
+}
+
+.snackbar-warning {
+  border-color: var(--warning-border);
+  border-left-color: var(--warning);
+}
+.snackbar-warning .snackbar-icon-wrap {
+  background: var(--warning-light);
+  color: var(--warning);
+}
+
+.snackbar-info {
+  border-color: var(--info-border);
+  border-left-color: var(--info);
+}
+.snackbar-info .snackbar-icon-wrap {
+  background: var(--info-light);
+  color: var(--info);
+}
+
+/* Mobile & small tablets: anchor at top so bottom nav stays unobstructed */
+@media (max-width: 1080px) {
+  .snackbar-viewport {
+    top: 14px;
+    bottom: auto;
+    left: 14px;
+    right: 14px;
+    width: auto;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  .snackbar-item {
+    animation: snackbarSlideInMobile 0.22s ease-out;
+    padding: 11px 12px;
+    font-size: 0.84rem;
+  }
+}
+
+@media print {
+  .snackbar-viewport {
+    display: none !important;
+  }
+}

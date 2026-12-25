@@ -28,6 +28,7 @@ import {
   Share2,
 } from 'lucide-react';
 import CountryDropdown from '@/components/CountryDropdown';
+import { useSnackbar } from '@/context/SnackbarContext';
 import {
   Country,
   DEFAULT_COUNTRY,
@@ -75,6 +76,7 @@ const PAYMENT_METHODS = [
 type PaymentMethodId = (typeof PAYMENT_METHODS)[number]['id'];
 
 export default function OrderCreationPage() {
+  const { showError, showWarning, showSuccess } = useSnackbar();
   const [storeCountry, setStoreCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [customerCountry, setCustomerCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -91,7 +93,6 @@ export default function OrderCreationPage() {
   const [customerPhone, setCustomerPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('CASH');
   const [creatingOrder, setCreatingOrder] = useState(false);
-  const [orderError, setOrderError] = useState<string | null>(null);
 
   // Discount State (Toggle between percentage % and flat value)
   const [discountType, setDiscountType] = useState<'PERCENT' | 'FLAT'>('PERCENT');
@@ -225,12 +226,12 @@ export default function OrderCreationPage() {
     if (product.trackStock) {
       const stock = product.stockQuantity ?? 0;
       if (stock <= 0) {
-        setOrderError(`${product.name} is currently out of stock.`);
+        showWarning(`${product.name} is currently out of stock.`);
         return;
       }
       const existing = cart.find((item) => item.productId === product._id);
       if (existing && existing.quantity >= stock) {
-        setOrderError(`Cannot add more than ${stock} units for ${product.name} (stock limit reached).`);
+        showWarning(`Cannot add more than ${stock} units for ${product.name} (stock limit reached).`);
         return;
       }
     }
@@ -270,7 +271,7 @@ export default function OrderCreationPage() {
         const currentQty = item ? item.quantity : 0;
         const maxStock = prod.stockQuantity ?? 0;
         if (currentQty + delta > maxStock) {
-          setOrderError(`Only ${maxStock} units in stock for ${prod.name}.`);
+          showWarning(`Only ${maxStock} units in stock for ${prod.name}.`);
           return;
         }
       }
@@ -309,7 +310,6 @@ export default function OrderCreationPage() {
       setTaxType(tenantInfo.defaultTaxType || 'EXCLUDED');
     }
     setPaymentMethod('CASH');
-    setOrderError(null);
     setActiveStep(1);
   };
 
@@ -347,14 +347,14 @@ export default function OrderCreationPage() {
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) {
-      setOrderError('Please select at least one item from the catalog.');
+      showError('Please select at least one item from the catalog.');
       return;
     }
 
     const check = validateNationalPhone(customerPhone, customerCountry);
 
     if (!check.valid) {
-      setOrderError(
+      showError(
         `Please enter a valid ${check.expectedLabel}-digit WhatsApp number for ${customerCountry.name} (${customerCountry.dialCode}).`
       );
       return;
@@ -363,7 +363,6 @@ export default function OrderCreationPage() {
     const subscriberDigits = check.subscriber;
     const fullInternationalPhone = formatInternationalPhone(subscriberDigits, customerCountry);
 
-    setOrderError(null);
     setCreatingOrder(true);
 
     const paymentStatus =
@@ -428,9 +427,10 @@ export default function OrderCreationPage() {
       });
 
       // Clear active cart after successful creation
+      showSuccess(`Order #${data.order.orderNumber} created successfully!`);
       clearCart();
     } catch (err: any) {
-      setOrderError(err.message || 'Error creating order');
+      showError(err.message || 'Error creating order');
     } finally {
       setCreatingOrder(false);
     }
@@ -749,13 +749,6 @@ export default function OrderCreationPage() {
                 </button>
               )}
             </div>
-
-            {orderError && (
-              <div className="pos-order-alert">
-                <AlertCircle size={16} />
-                <span>{orderError}</span>
-              </div>
-            )}
 
             {/* Cart Items List */}
             <div className="pos-cart-items-scroll">

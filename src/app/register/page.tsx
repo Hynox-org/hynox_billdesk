@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import CountryDropdown from '@/components/CountryDropdown';
 import { useCountry } from '@/context/CountryContext';
+import { useSnackbar } from '@/context/SnackbarContext';
 import { BUSINESS_TYPES, getBusinessTypeDescription } from '@/lib/businessTypes';
 import {
   formatInternationalPhone,
@@ -31,6 +32,7 @@ import {
 export default function RegisterPage() {
   const router = useRouter();
   const { country, setCountry } = useCountry();
+  const { showError, showSuccess } = useSnackbar();
   const [step, setStep] = useState<'form' | 'otp'>('form');
 
   const [formData, setFormData] = useState({
@@ -46,7 +48,6 @@ export default function RegisterPage() {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // Timer countdown effect for OTP resend
@@ -65,41 +66,40 @@ export default function RegisterPage() {
   // Request OTP from server
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
 
     if (!formData.fullName.trim()) {
-      setError('Please enter your full name');
+      showError('Please enter your full name');
       return;
     }
 
     if (!formData.email.trim()) {
-      setError('Please enter your email address');
+      showError('Please enter your email address');
       return;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(formData.email.trim())) {
-      setError('Please enter a valid email address');
+      showError('Please enter a valid email address');
       return;
     }
 
     if (!formData.password || formData.password.length < 6) {
-      setError('Password must be at least 6 characters long');
+      showError('Password must be at least 6 characters long');
       return;
     }
 
     if (!formData.businessName.trim()) {
-      setError('Please enter your business / store name');
+      showError('Please enter your business / store name');
       return;
     }
 
     if (!formData.businessType) {
-      setError('Please select your business type');
+      showError('Please select your business type');
       return;
     }
 
     if (!formData.phone.trim()) {
-      setError('Please enter your WhatsApp business phone number');
+      showError('Please enter your WhatsApp business phone number');
       return;
     }
 
@@ -136,8 +136,9 @@ export default function RegisterPage() {
       setStep('otp');
       setResendCooldown(60);
       setOtp('');
+      showSuccess(`Verification code sent to ${formData.email.trim().toLowerCase()}`);
     } catch (err: any) {
-      setError(err.message || 'Error sending verification code');
+      showError(err.message || 'Error sending verification code');
     } finally {
       setLoading(false);
     }
@@ -146,29 +147,16 @@ export default function RegisterPage() {
   // Resend OTP
   const handleResendOtp = async () => {
     if (resendCooldown > 0 || resending) return;
-    setError(null);
     setResending(true);
 
     try {
-      const canonicalCountry = getTenantCountryFields(country);
-      const fullPhone = formatInternationalPhone(formData.phone, country);
       const res = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: formData.email.trim().toLowerCase(),
           type: 'REGISTER',
-          password: formData.password,
-          metadata: {
-            full_name: formData.fullName.trim(),
-            business_name: formData.businessName.trim(),
-            business_type: formData.businessType,
-            phone: fullPhone,
-            address: formData.address.trim(),
-            currency: canonicalCountry.currency,
-            country: canonicalCountry.country,
-            country_code: canonicalCountry.countryCode,
-          },
+          isResend: true,
         }),
       });
 
@@ -178,8 +166,9 @@ export default function RegisterPage() {
       }
 
       setResendCooldown(60);
+      showSuccess('A new verification code has been sent to your email.');
     } catch (err: any) {
-      setError(err.message || 'Error resending code');
+      showError(err.message || 'Error resending code');
     } finally {
       setResending(false);
     }
@@ -188,11 +177,10 @@ export default function RegisterPage() {
   // Submit OTP & Complete Registration
   const handleVerifyAndRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
 
     const cleanOtp = otp.trim();
     if (!cleanOtp || cleanOtp.length !== 6) {
-      setError('Please enter the 6-digit verification code sent to your email');
+      showError('Please enter the 6-digit verification code sent to your email');
       return;
     }
 
@@ -221,10 +209,10 @@ export default function RegisterPage() {
         throw new Error(data.error || 'Failed to complete registration');
       }
 
-      // Automatically routed directly to their dedicated Vendor Dashboard POS
+      showSuccess('Account created successfully! Redirecting to POS...');
       router.push('/dashboard/pos');
     } catch (err: any) {
-      setError(err.message || 'An error occurred during registration');
+      showError(err.message || 'An error occurred during registration');
     } finally {
       setLoading(false);
     }
@@ -263,13 +251,6 @@ export default function RegisterPage() {
 
         {/* Card */}
         <div className="glass-panel auth-card">
-          {error && (
-            <div className="auth-banner-error">
-              <AlertCircle size={18} style={{ flexShrink: 0 }} />
-              <span>{error}</span>
-            </div>
-          )}
-
           {step === 'form' ? (
             <form onSubmit={handleRequestOtp}>
               {/* Full Name */}
@@ -603,7 +584,6 @@ export default function RegisterPage() {
                   type="button"
                   onClick={() => {
                     setStep('form');
-                    setError(null);
                   }}
                   className="btn btn-secondary btn-sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}

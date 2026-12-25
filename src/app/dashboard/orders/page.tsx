@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
 import { DEFAULT_CURRENCY, getCurrencyCode, getDefaultTaxLabel, normalizePhoneForWhatsApp, resolveCountry } from '@/lib/country';
+import { useSnackbar } from '@/context/SnackbarContext';
 import {
   Receipt,
   Search,
@@ -231,6 +232,7 @@ const SHOPIFY_EXPORT_HEADERS = [
 
 export default function OrdersPage() {
   const router = useRouter();
+  const { showSuccess, showError, showWarning } = useSnackbar();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
@@ -758,7 +760,7 @@ export default function OrdersPage() {
           : filteredOrders;
 
       if (targets.length === 0) {
-        alert('No orders available to export.');
+        showWarning('No orders available to export.');
         return;
       }
 
@@ -779,9 +781,10 @@ export default function OrdersPage() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      showSuccess(`Exported ${targets.length} order(s) to CSV.`);
     } catch (err) {
       console.error('Failed to export CSV file:', err);
-      alert('Failed to generate CSV export file.');
+      showError('Failed to generate CSV export file.');
     } finally {
       setExporting(false);
     }
@@ -799,7 +802,7 @@ export default function OrdersPage() {
           : filteredOrders;
 
       if (targets.length === 0) {
-        alert('No orders available to export.');
+        showWarning('No orders available to export.');
         return;
       }
 
@@ -811,9 +814,10 @@ export default function OrdersPage() {
 
       const dateStr = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(workbook, `Orders_Sales_Export_${dateStr}.xlsx`);
+      showSuccess(`Exported ${targets.length} order(s) to Excel.`);
     } catch (err) {
       console.error('Failed to export Excel file:', err);
-      alert('Failed to generate Excel export file.');
+      showError('Failed to generate Excel export file.');
     } finally {
       setExporting(false);
     }
@@ -851,10 +855,12 @@ export default function OrdersPage() {
       const deletedSet = new Set(deleteConfirm.orderIds);
       setOrders((prev) => prev.filter((o) => !deletedSet.has(o._id)));
       setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      const deletedCount = deleteConfirm.orderIds.length;
       setDeleteConfirm({ isOpen: false, orderIds: [], orderNumbers: [], isDeleting: false });
+      showSuccess(`Deleted ${deletedCount} order(s) successfully.`);
     } catch (err: any) {
       console.error('Delete error:', err);
-      alert(err.message || 'Error occurred while deleting orders.');
+      showError(err.message || 'Error occurred while deleting orders.');
       setDeleteConfirm((prev) => ({ ...prev, isDeleting: false }));
     }
   };

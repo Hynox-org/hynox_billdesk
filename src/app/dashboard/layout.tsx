@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useSnackbar } from '@/context/SnackbarContext';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -48,6 +49,8 @@ interface AuthState {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { showWarning } = useSnackbar();
+  const trialToastShownRef = useRef(false);
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -110,21 +113,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isOrders = pathname === '/dashboard/orders';
   const isSettings = pathname === '/dashboard/settings';
 
+  useEffect(() => {
+    if (
+      tenant &&
+      !tenant.isPro &&
+      !tenant.isExpired &&
+      tenant.daysRemaining <= 3 &&
+      !isPaywallPage &&
+      !trialToastShownRef.current
+    ) {
+      trialToastShownRef.current = true;
+      showWarning(
+        `Notice: Only ${tenant.daysRemaining} day${tenant.daysRemaining === 1 ? '' : 's'} remaining in your free trial! Visit Plans to upgrade.`
+      );
+    }
+  }, [tenant, isPaywallPage, showWarning]);
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Trial Warning Banner */}
-      {tenant && !tenant.isPro && !tenant.isExpired && tenant.daysRemaining <= 3 && !isPaywallPage && (
-        <div className="dashboard-trial-banner">
-          <div className="dashboard-trial-text">
-            <AlertTriangle size={15} />
-            <span>Notice: Only {tenant.daysRemaining} day{tenant.daysRemaining === 1 ? '' : 's'} remaining in your free trial!</span>
-          </div>
-          <Link href="/dashboard/paywall" className="dashboard-trial-link">
-            View Plans <ChevronRight size={14} />
-          </Link>
-        </div>
-      )}
-
       {/* Top Header */}
       <header className="dashboard-header">
         {/* Brand & Plan */}

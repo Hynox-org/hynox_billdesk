@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useSnackbar } from '@/context/SnackbarContext';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -91,6 +92,7 @@ export default function ReceiptView({
   pdfUrl,
 }: ReceiptViewProps) {
   const [copied, setCopied] = useState(false);
+  const { showSuccess, showError } = useSnackbar();
 
   const dateObj = new Date(createdAt);
   const formattedDate = dateObj
@@ -130,10 +132,12 @@ export default function ReceiptView({
       if (typeof window !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(receiptUrl || window.location.href);
         setCopied(true);
+        showSuccess('Receipt link copied to clipboard!');
         setTimeout(() => setCopied(false), 2400);
       }
     } catch (err) {
       console.error('Failed to copy receipt URL:', err);
+      showError('Failed to copy receipt link.');
     }
   };
 

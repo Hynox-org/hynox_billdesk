@@ -33,6 +33,7 @@ import {
   stripDialCode,
 } from '@/lib/country';
 import { BUSINESS_TYPES, getBusinessTypeDescription } from '@/lib/businessTypes';
+import { useSnackbar } from '@/context/SnackbarContext';
 
 interface SettingsData {
   user: {
@@ -81,6 +82,7 @@ interface SettingsData {
 }
 
 export default function SettingsPage() {
+  const { showSuccess, showError } = useSnackbar();
   const [storeCountry, setStoreCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [data, setData] = useState<SettingsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -108,12 +110,10 @@ export default function SettingsPage() {
   const [googleProfileUrl, setGoogleProfileUrl] = useState('');
   const [showGoogleReviewOnReceipt, setShowGoogleReviewOnReceipt] = useState(false);
   const [savingBusiness, setSavingBusiness] = useState(false);
-  const [businessFeedback, setBusinessFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Personal Form State
   const [fullName, setFullName] = useState('');
   const [savingPersonal, setSavingPersonal] = useState(false);
-  const [personalFeedback, setPersonalFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Password Reset State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -124,7 +124,6 @@ export default function SettingsPage() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [savingPassword, setSavingPassword] = useState(false);
-  const [passwordFeedback, setPasswordFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Timer countdown effect for OTP resend
   useEffect(() => {
@@ -189,7 +188,6 @@ export default function SettingsPage() {
   const handleSaveBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingBusiness(true);
-    setBusinessFeedback(null);
 
     const canonical = getTenantCountryFields(storeCountry);
     const fullPhone = formatInternationalPhone(phone, storeCountry);
@@ -228,7 +226,7 @@ export default function SettingsPage() {
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'Failed to update business details');
 
-      setBusinessFeedback({ type: 'success', text: 'Business profile and receipt visibility settings updated successfully!' });
+      showSuccess('Business profile and receipt visibility settings updated successfully!');
       const savedTenant = result.tenant;
       if (savedTenant) {
         const resolvedSaved = resolveCountry(savedTenant);
@@ -249,7 +247,7 @@ export default function SettingsPage() {
         }
       }
     } catch (err: any) {
-      setBusinessFeedback({ type: 'error', text: err.message || 'Error updating business settings' });
+      showError(err.message || 'Error updating business settings');
     } finally {
       setSavingBusiness(false);
     }
@@ -259,7 +257,6 @@ export default function SettingsPage() {
   const handleSavePersonal = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingPersonal(true);
-    setPersonalFeedback(null);
 
     try {
       const res = await fetch('/api/settings', {
@@ -271,7 +268,7 @@ export default function SettingsPage() {
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'Failed to update personal profile');
 
-      setPersonalFeedback({ type: 'success', text: 'Personal profile name updated successfully!' });
+      showSuccess('Personal profile name updated successfully!');
       if (data) {
         setData({
           ...data,
@@ -279,7 +276,7 @@ export default function SettingsPage() {
         });
       }
     } catch (err: any) {
-      setPersonalFeedback({ type: 'error', text: err.message || 'Error updating profile' });
+      showError(err.message || 'Error updating profile');
     } finally {
       setSavingPersonal(false);
     }
@@ -287,25 +284,23 @@ export default function SettingsPage() {
 
   // Request Email OTP for Password Reset (validates current password first)
   const handleRequestPasswordOtp = async () => {
-    setPasswordFeedback(null);
-
     if (!currentPassword) {
-      setPasswordFeedback({ type: 'error', text: 'Please enter your current password' });
+      showError('Please enter your current password');
       return;
     }
 
     if (newPassword.length < 6) {
-      setPasswordFeedback({ type: 'error', text: 'New password must be at least 6 characters long' });
+      showError('New password must be at least 6 characters long');
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setPasswordFeedback({ type: 'error', text: 'New password and confirmation password do not match' });
+      showError('New password and confirmation password do not match');
       return;
     }
 
     if (currentPassword === newPassword) {
-      setPasswordFeedback({ type: 'error', text: 'New password must be different from your current password' });
+      showError('New password must be different from your current password');
       return;
     }
 
@@ -328,12 +323,11 @@ export default function SettingsPage() {
       setOtpSent(true);
       setResendCooldown(60);
       setPasswordOtp('');
-      setPasswordFeedback({
-        type: 'success',
-        text: result.message || `Current password verified. A 6-digit verification code was sent to ${data?.user?.email}.`,
-      });
+      showSuccess(
+        result.message || `Current password verified. A 6-digit verification code was sent to ${data?.user?.email}.`
+      );
     } catch (err: any) {
-      setPasswordFeedback({ type: 'error', text: err.message || 'Error validating password' });
+      showError(err.message || 'Error validating password');
     } finally {
       setSendingOtp(false);
     }
@@ -342,7 +336,6 @@ export default function SettingsPage() {
   // Resend Email OTP
   const handleResendPasswordOtp = async () => {
     if (resendCooldown > 0 || sendingOtp) return;
-    setPasswordFeedback(null);
     setSendingOtp(true);
 
     try {
@@ -360,12 +353,9 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(result.error || 'Failed to resend code');
 
       setResendCooldown(60);
-      setPasswordFeedback({
-        type: 'success',
-        text: `A fresh 6-digit verification code has been dispatched to ${data?.user?.email}.`,
-      });
+      showSuccess(`A fresh 6-digit verification code has been dispatched to ${data?.user?.email}.`);
     } catch (err: any) {
-      setPasswordFeedback({ type: 'error', text: err.message || 'Error resending code' });
+      showError(err.message || 'Error resending code');
     } finally {
       setSendingOtp(false);
     }
@@ -374,7 +364,6 @@ export default function SettingsPage() {
   // Handle Password Reset Submission
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPasswordFeedback(null);
 
     if (!otpSent) {
       await handleRequestPasswordOtp();
@@ -382,7 +371,7 @@ export default function SettingsPage() {
     }
 
     if (!passwordOtp || passwordOtp.trim().length !== 6) {
-      setPasswordFeedback({ type: 'error', text: 'Please enter the 6-digit verification code sent to your email' });
+      showError('Please enter the 6-digit verification code sent to your email');
       return;
     }
 
@@ -403,17 +392,14 @@ export default function SettingsPage() {
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'Failed to reset password');
 
-      setPasswordFeedback({
-        type: 'success',
-        text: 'Your password has been successfully reset! A confirmation notice was dispatched to your email.',
-      });
+      showSuccess('Your password has been successfully reset! A confirmation notice was dispatched to your email.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setPasswordOtp('');
       setOtpSent(false);
     } catch (err: any) {
-      setPasswordFeedback({ type: 'error', text: err.message || 'Error resetting password' });
+      showError(err.message || 'Error resetting password');
     } finally {
       setSavingPassword(false);
     }
@@ -482,26 +468,6 @@ export default function SettingsPage() {
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>These details appear on your printed and WhatsApp customer receipts.</p>
               </div>
             </div>
-
-            {businessFeedback && (
-              <div
-                style={{
-                  background: businessFeedback.type === 'success' ? 'rgba(6, 78, 59, 0.5)' : 'rgba(127, 29, 29, 0.4)',
-                  border: `1px solid ${businessFeedback.type === 'success' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(239, 68, 68, 0.4)'}`,
-                  color: businessFeedback.type === 'success' ? '#a7f3d0' : '#fecaca',
-                  padding: '12px 14px',
-                  borderRadius: '10px',
-                  fontSize: '0.85rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  marginBottom: '18px',
-                }}
-              >
-                {businessFeedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                <span>{businessFeedback.text}</span>
-              </div>
-            )}
 
             <form onSubmit={handleSaveBusiness}>
               <div className="settings-grid-2col">
@@ -1105,26 +1071,6 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {personalFeedback && (
-              <div
-                style={{
-                  background: personalFeedback.type === 'success' ? 'rgba(6, 78, 59, 0.5)' : 'rgba(127, 29, 29, 0.4)',
-                  border: `1px solid ${personalFeedback.type === 'success' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(239, 68, 68, 0.4)'}`,
-                  color: personalFeedback.type === 'success' ? '#a7f3d0' : '#fecaca',
-                  padding: '12px 14px',
-                  borderRadius: '10px',
-                  fontSize: '0.85rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  marginBottom: '18px',
-                }}
-              >
-                {personalFeedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                <span>{personalFeedback.text}</span>
-              </div>
-            )}
-
             <form onSubmit={handleSavePersonal}>
               <div className="settings-grid-2col">
                 {/* Full Name (Editable) */}
@@ -1211,26 +1157,6 @@ export default function SettingsPage() {
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>Update your password credentials to keep your vendor store secure.</p>
               </div>
             </div>
-
-            {passwordFeedback && (
-              <div
-                style={{
-                  background: passwordFeedback.type === 'success' ? 'rgba(6, 78, 59, 0.5)' : 'rgba(127, 29, 29, 0.4)',
-                  border: `1px solid ${passwordFeedback.type === 'success' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(239, 68, 68, 0.4)'}`,
-                  color: passwordFeedback.type === 'success' ? '#a7f3d0' : '#fecaca',
-                  padding: '12px 14px',
-                  borderRadius: '10px',
-                  fontSize: '0.85rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  marginBottom: '18px',
-                }}
-              >
-                {passwordFeedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                <span>{passwordFeedback.text}</span>
-              </div>
-            )}
 
             <form onSubmit={handleResetPassword} style={{ maxWidth: '480px', width: '100%' }}>
               <div className="form-group" style={{ marginBottom: '14px' }}>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { CountryProvider } from '@/context/CountryContext';
+import { SnackbarProvider } from '@/context/SnackbarContext';
 
 export const metadata: Metadata = {
   title: 'HYNOX Billing | Multi-Tenant Vendor POS & WhatsApp Ordering SaaS',
@@ -40,7 +41,9 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <CountryProvider>{children}</CountryProvider>
+        <CountryProvider>
+          <SnackbarProvider>{children}</SnackbarProvider>
+        </CountryProvider>
       </body>
     </html>
   );

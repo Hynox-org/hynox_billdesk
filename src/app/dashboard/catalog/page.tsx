@@ -1,6 +1,7 @@
 'use client';
 
 import { DEFAULT_CURRENCY } from '@/lib/country';
+import { useSnackbar } from '@/context/SnackbarContext';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -36,11 +37,11 @@ interface Product {
 }
 
 export default function CatalogPage() {
+  const { showSuccess, showError } = useSnackbar();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
@@ -100,8 +101,8 @@ export default function CatalogPage() {
   }, []);
 
   const showMsg = (type: 'success' | 'error', text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 3500);
+    if (type === 'success') showSuccess(text);
+    else showError(text);
   };
 
   // Filter products by category and search
@@ -324,27 +325,6 @@ export default function CatalogPage() {
           </button>
         </div>
       </div>
-
-      {feedback && (
-        <div
-          style={{
-            background: feedback.type === 'success' ? 'var(--green-badge-bg)' : 'var(--moss-badge-bg)',
-            border: `1px solid ${feedback.type === 'success' ? 'var(--green-badge-border)' : 'var(--moss-badge-border)'}`,
-            color: 'var(--text-main)',
-            padding: '12px 16px',
-            borderRadius: '10px',
-            marginBottom: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '0.88rem',
-            fontWeight: 500,
-          }}
-        >
-          {feedback.type === 'success' ? <Check size={18} style={{ color: 'var(--primary)' }} /> : <AlertCircle size={18} style={{ color: '#ef4444' }} />}
-          <span>{feedback.text}</span>
-        </div>
-      )}
 
       {/* Catalog Views Tab Switcher */}
       <div className="catalog-nav-tabs">

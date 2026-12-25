@@ -24,6 +24,10 @@ import {
   X,
   Save,
   UserPlus,
+  Package,
+  Layers,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import CountryDropdown from '@/components/CountryDropdown';
 import {
@@ -100,6 +104,54 @@ interface Stats {
 }
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'TRIAL' | 'PAID' | 'SUSPENDED' | 'DELETED';
+type AdminView = 'VENDORS' | 'CATALOG';
+type CatalogStockFilter = 'ALL' | 'AVAILABLE' | 'UNAVAILABLE' | 'OUT_OF_STOCK';
+
+interface AdminCatalogProduct {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  sku: string;
+  isAvailable: boolean;
+  trackStock: boolean;
+  stockQuantity: number;
+  imageUrl: string;
+  categoryId: string | null;
+  createdAt?: string;
+}
+
+interface AdminCatalogCategory {
+  id: string;
+  name: string;
+  displayOrder: number;
+  isActive: boolean;
+  products: AdminCatalogProduct[];
+}
+
+interface AdminCatalogVendor {
+  id: string;
+  businessName: string;
+  businessType: string;
+  status: string;
+  isDeleted: boolean;
+  country: string;
+  countryCode: string;
+  currency: string;
+  currencyCode: string;
+  countryName: string;
+  categoryCount: number;
+  productCount: number;
+  categories: AdminCatalogCategory[];
+}
+
+interface AdminCatalogSummary {
+  totalVendors: number;
+  totalCategories: number;
+  totalProducts: number;
+  availableProducts: number;
+  outOfStockProducts: number;
+}
 
 const INITIAL_CREATE_FORM = {
   fullName: '',
@@ -120,6 +172,17 @@ export default function SuperAdminPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [adminView, setAdminView] = useState<AdminView>('VENDORS');
+
+  // Admin Catalog Explorer State
+  const [catalogVendors, setCatalogVendors] = useState<AdminCatalogVendor[]>([]);
+  const [catalogSummary, setCatalogSummary] = useState<AdminCatalogSummary | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [catalogVendorFilter, setCatalogVendorFilter] = useState<string>('ALL');
+  const [catalogStockFilter, setCatalogStockFilter] = useState<CatalogStockFilter>('ALL');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [expandedVendorIds, setExpandedVendorIds] = useState<Record<string, boolean>>({});
 
   // Create Vendor Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -163,6 +226,55 @@ export default function SuperAdminPage() {
   useEffect(() => {
     fetchAdminData();
   }, [router]);
+
+  const fetchCatalogData = async () => {
+    setCatalogLoading(true);
+    try {
+      const res = await fetch('/api/admin/catalog');
+      if (res.status === 401 || res.status === 403) {
+        router.push('/login');
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load catalog data');
+      }
+      const list: AdminCatalogVendor[] = data.vendors || [];
+      setCatalogVendors(list);
+      setCatalogSummary(data.summary || null);
+      setCatalogLoaded(true);
+      setExpandedVendorIds((prev) => {
+        if (Object.keys(prev).length > 0) return prev;
+        const initial: Record<string, boolean> = {};
+        list.slice(0, 3).forEach((v) => {
+          initial[v.id] = true;
+        });
+        return initial;
+      });
+    } catch (err: any) {
+      showError(err?.message || 'Failed to load products & categories');
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (adminView === 'CATALOG' && !catalogLoaded && !catalogLoading) {
+      fetchCatalogData();
+    }
+  }, [adminView, catalogLoaded, catalogLoading]);
+
+  const handleViewVendorProducts = (tenantId: string) => {
+    setCatalogVendorFilter(tenantId);
+    setCatalogStockFilter('ALL');
+    setCatalogSearch('');
+    setExpandedVendorIds((prev) => ({ ...prev, [tenantId]: true }));
+    setAdminView('CATALOG');
+  };
+
+  const toggleVendorExpanded = (vendorId: string) => {
+    setExpandedVendorIds((prev) => ({ ...prev, [vendorId]: !prev[vendorId] }));
+  };
 
   const handleAction = async (tenantId: string, action: string, extra?: Record<string, any>) => {
     setActionLoading(`${tenantId}-${action}`);
@@ -454,6 +566,14 @@ export default function SuperAdminPage() {
     <>
       <button
         type="button"
+        onClick={() => handleViewVendorProducts(t.id)}
+        className="btn btn-secondary btn-sm admin-action-btn"
+        title="View vendor categories and products"
+      >
+        <Package size={12} /> Products
+      </button>
+      <button
+        type="button"
         onClick={() => handleOpenEdit(t)}
         className="btn btn-secondary btn-sm admin-action-btn"
         title="View / Edit complete vendor data"
@@ -549,6 +669,66 @@ export default function SuperAdminPage() {
     );
   };
 
+  const filteredCatalogVendors = useMemo(() => {
+    const q = catalogSearch.toLowerCase().trim();
+    return catalogVendors
+      .filter((v) => catalogVendorFilter === 'ALL' || v.id === catalogVendorFilter)
+      .map((v) => {
+        const vendorMatches = !q || v.businessName.toLowerCase().includes(q);
+        const filteredCategories = v.categories
+          .map((cat) => {
+            const catMatches = !q || vendorMatches || cat.name.toLowerCase().includes(q);
+            const filteredProducts = cat.products.filter((p) => {
+              if (catalogStockFilter === 'AVAILABLE' && !p.isAvailable) return false;
+              if (catalogStockFilter === 'UNAVAILABLE' && p.isAvailable) return false;
+              if (catalogStockFilter === 'OUT_OF_STOCK' && !(p.trackStock && p.stockQuantity <= 0)) {
+                return false;
+              }
+              if (!q) return true;
+              return (
+                catMatches ||
+                p.name.toLowerCase().includes(q) ||
+                p.sku.toLowerCase().includes(q) ||
+                p.description.toLowerCase().includes(q)
+              );
+            });
+            return { ...cat, products: filteredProducts };
+          })
+          .filter((cat) => {
+            if (catalogStockFilter !== 'ALL') return cat.products.length > 0;
+            if (!q) return true;
+            return vendorMatches || cat.name.toLowerCase().includes(q) || cat.products.length > 0;
+          });
+
+        return {
+          ...v,
+          categories: filteredCategories,
+          matchedProducts: filteredCategories.reduce((sum, c) => sum + c.products.length, 0),
+        };
+      })
+      .filter((v) => {
+        if (catalogVendorFilter !== 'ALL') return true;
+        if (catalogStockFilter !== 'ALL' || q) return v.categories.length > 0;
+        return true;
+      });
+  }, [catalogVendors, catalogVendorFilter, catalogStockFilter, catalogSearch]);
+
+  const handleRefresh = () => {
+    fetchAdminData();
+    if (catalogLoaded || adminView === 'CATALOG') {
+      fetchCatalogData();
+    }
+  };
+
+  const renderStockChip = (p: AdminCatalogProduct) => {
+    if (!p.trackStock) return <span className="admin-stock-chip is-ok">Unlimited</span>;
+    if (p.stockQuantity <= 0) return <span className="admin-stock-chip is-out">Out of Stock</span>;
+    if (p.stockQuantity <= 10) {
+      return <span className="admin-stock-chip is-low">{p.stockQuantity} left</span>;
+    }
+    return <span className="admin-stock-chip is-ok">{p.stockQuantity} in stock</span>;
+  };
+
   return (
     <div className="admin-page">
       {/* Top Super Admin Navbar */}
@@ -569,7 +749,7 @@ export default function SuperAdminPage() {
           <button type="button" onClick={() => setShowCreateModal(true)} className="btn btn-primary btn-sm">
             <UserPlus size={14} /> Add Vendor
           </button>
-          <button type="button" onClick={fetchAdminData} className="btn btn-secondary btn-sm">
+          <button type="button" onClick={handleRefresh} className="btn btn-secondary btn-sm">
             <RefreshCw size={14} /> Refresh
           </button>
           <button type="button" onClick={handleLogout} className="btn btn-secondary btn-sm">
@@ -580,7 +760,32 @@ export default function SuperAdminPage() {
 
       {/* Main Admin Surface */}
       <main className="admin-main">
-        {/* KPI Stats Strip */}
+        {/* Primary Section Switcher */}
+        <div className="admin-view-tabs" role="tablist" aria-label="Admin sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adminView === 'VENDORS'}
+            onClick={() => setAdminView('VENDORS')}
+            className={`admin-view-tab${adminView === 'VENDORS' ? ' active' : ''}`}
+          >
+            <Store size={15} /> Vendors ({tenants.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adminView === 'CATALOG'}
+            onClick={() => setAdminView('CATALOG')}
+            className={`admin-view-tab${adminView === 'CATALOG' ? ' active' : ''}`}
+          >
+            <Package size={15} /> Products &amp; Categories
+            {catalogSummary ? ` (${catalogSummary.totalProducts})` : ''}
+          </button>
+        </div>
+
+        {adminView === 'VENDORS' ? (
+          <>
+            {/* KPI Stats Strip */}
         {stats && (
           <div className="admin-kpi-grid">
             <div className="admin-kpi-card">
@@ -796,6 +1001,275 @@ export default function SuperAdminPage() {
             </>
           )}
         </div>
+          </>
+        ) : (
+          <>
+            {/* Catalog Summary KPIs */}
+            {catalogSummary && (
+              <div className="admin-catalog-summary">
+                <div className="admin-kpi-card">
+                  <div className="admin-kpi-label"><Store size={14} /> Vendors</div>
+                  <div className="admin-kpi-value">{catalogSummary.totalVendors}</div>
+                </div>
+                <div className="admin-kpi-card">
+                  <div className="admin-kpi-label is-primary"><Layers size={14} /> Categories</div>
+                  <div className="admin-kpi-value is-primary">{catalogSummary.totalCategories}</div>
+                </div>
+                <div className="admin-kpi-card">
+                  <div className="admin-kpi-label is-primary"><Package size={14} /> Total Products</div>
+                  <div className="admin-kpi-value is-primary">{catalogSummary.totalProducts}</div>
+                </div>
+                <div className="admin-kpi-card">
+                  <div className="admin-kpi-label is-primary"><CheckCircle size={14} /> Available</div>
+                  <div className="admin-kpi-value is-primary">{catalogSummary.availableProducts}</div>
+                </div>
+                <div className="admin-kpi-card">
+                  <div className="admin-kpi-label is-danger"><AlertTriangle size={14} /> Out of Stock</div>
+                  <div className="admin-kpi-value is-danger">{catalogSummary.outOfStockProducts}</div>
+                </div>
+              </div>
+            )}
+
+            {/* Catalog Filters & Controls */}
+            <div className="admin-catalog-controls">
+              <div className="admin-catalog-filters">
+                <select
+                  className="form-select admin-catalog-select"
+                  value={catalogVendorFilter}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setCatalogVendorFilter(next);
+                    if (next !== 'ALL') {
+                      setExpandedVendorIds((prev) => ({ ...prev, [next]: true }));
+                    }
+                  }}
+                  aria-label="Filter by vendor"
+                >
+                  <option value="ALL">All Vendors ({catalogVendors.length})</option>
+                  {catalogVendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.businessName} ({v.productCount} products)
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="form-select admin-catalog-select"
+                  value={catalogStockFilter}
+                  onChange={(e) => setCatalogStockFilter(e.target.value as CatalogStockFilter)}
+                  aria-label="Filter by availability"
+                >
+                  <option value="ALL">All Stock &amp; Status</option>
+                  <option value="AVAILABLE">Available Only</option>
+                  <option value="UNAVAILABLE">Hidden / Unavailable</option>
+                  <option value="OUT_OF_STOCK">Out of Stock</option>
+                </select>
+
+                <div className="admin-search-wrap">
+                  <Search size={16} className="admin-search-icon" />
+                  <input
+                    type="text"
+                    className="form-input admin-search-input"
+                    placeholder="Search vendor, category, product, SKU..."
+                    value={catalogSearch}
+                    onChange={(e) => setCatalogSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    const all: Record<string, boolean> = {};
+                    filteredCatalogVendors.forEach((v) => {
+                      all[v.id] = true;
+                    });
+                    setExpandedVendorIds(all);
+                  }}
+                >
+                  Expand All
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setExpandedVendorIds({})}
+                >
+                  Collapse All
+                </button>
+              </div>
+            </div>
+
+            {/* Vendors -> Categories -> Products List */}
+            {catalogLoading ? (
+              <div className="admin-table-card">
+                <div className="admin-empty-state">Loading products and categories across all vendors...</div>
+              </div>
+            ) : filteredCatalogVendors.length === 0 ? (
+              <div className="admin-table-card">
+                <div className="admin-empty-state">No vendors, categories, or products matched your filters.</div>
+              </div>
+            ) : (
+              <div className="admin-vendor-catalog-list">
+                {filteredCatalogVendors.map((v) => {
+                  const forceExpand =
+                    catalogVendorFilter !== 'ALL' ||
+                    catalogStockFilter !== 'ALL' ||
+                    catalogSearch.trim().length > 0;
+                  const isExpanded = forceExpand || Boolean(expandedVendorIds[v.id]);
+
+                  return (
+                    <div
+                      key={v.id}
+                      className={`admin-vendor-catalog-card${v.isDeleted ? ' is-deleted' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="admin-vendor-catalog-head"
+                        onClick={() => toggleVendorExpanded(v.id)}
+                        aria-expanded={isExpanded}
+                      >
+                        <div className="admin-vendor-catalog-head-left">
+                          <span className="admin-vendor-catalog-chevron">
+                            {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="admin-vendor-name">{v.businessName}</div>
+                            <div className="admin-vendor-owner">
+                              {v.businessType || 'Store'} · {v.countryName} ({v.currency} {v.currencyCode})
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="admin-vendor-catalog-counts">
+                          <span className="badge badge-trial">
+                            <Layers size={11} /> {v.categoryCount} categor{v.categoryCount === 1 ? 'y' : 'ies'}
+                          </span>
+                          <span className="badge badge-pro admin-badge-active">
+                            <Package size={11} /> {v.matchedProducts} product{v.matchedProducts === 1 ? '' : 's'}
+                          </span>
+                          {v.isDeleted && (
+                            <span className="badge badge-expired admin-badge-deleted">Deleted</span>
+                          )}
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="admin-vendor-catalog-body">
+                          {v.categories.length === 0 ? (
+                            <div className="admin-empty-state" style={{ padding: '20px' }}>
+                              No categories or products found for this vendor.
+                            </div>
+                          ) : (
+                            v.categories.map((cat) => (
+                              <div key={cat.id} className="admin-category-section">
+                                <div className="admin-category-head">
+                                  <div className="admin-category-title">
+                                    <Layers size={15} style={{ color: 'var(--primary)' }} />
+                                    <span>{cat.name}</span>
+                                    <span
+                                      className={`badge ${cat.isActive ? 'admin-badge-active' : 'badge-expired'}`}
+                                      style={{ fontSize: '0.68rem', padding: '2px 7px' }}
+                                    >
+                                      {cat.isActive ? 'Active' : 'Inactive'}
+                                    </span>
+                                  </div>
+                                  <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                                    {cat.products.length} product{cat.products.length === 1 ? '' : 's'}
+                                  </span>
+                                </div>
+
+                                {cat.products.length === 0 ? (
+                                  <div style={{ padding: '14px 16px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                                    No products in this category.
+                                  </div>
+                                ) : (
+                                  <>
+                                    {/* Desktop Product Table */}
+                                    <div className="admin-product-table-wrap">
+                                      <table className="admin-product-table">
+                                        <thead>
+                                          <tr>
+                                            <th>Product</th>
+                                            <th>SKU</th>
+                                            <th>Price</th>
+                                            <th>Stock</th>
+                                            <th>Status</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {cat.products.map((p) => (
+                                            <tr key={p.id}>
+                                              <td>
+                                                <div className="admin-product-name">{p.name}</div>
+                                                {p.description && (
+                                                  <div className="admin-product-desc">{p.description}</div>
+                                                )}
+                                              </td>
+                                              <td>
+                                                <span className="admin-product-sku">{p.sku || '—'}</span>
+                                              </td>
+                                              <td>
+                                                <span className="admin-product-price">
+                                                  {v.currency}{p.price.toFixed(2)}
+                                                </span>
+                                              </td>
+                                              <td>{renderStockChip(p)}</td>
+                                              <td>
+                                                <span
+                                                  className={`badge ${p.isAvailable ? 'admin-badge-active' : 'badge-expired'}`}
+                                                >
+                                                  {p.isAvailable ? 'Available' : 'Hidden'}
+                                                </span>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+
+                                    {/* Mobile Product Cards */}
+                                    <div className="admin-product-mobile-list">
+                                      {cat.products.map((p) => (
+                                        <div key={p.id} className="admin-product-mobile-item">
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'flex-start' }}>
+                                            <div style={{ minWidth: 0 }}>
+                                              <div className="admin-product-name">{p.name}</div>
+                                              {p.description && (
+                                                <div className="admin-product-desc">{p.description}</div>
+                                              )}
+                                            </div>
+                                            <span className="admin-product-price">
+                                              {v.currency}{p.price.toFixed(2)}
+                                            </span>
+                                          </div>
+                                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                            {p.sku && <span className="admin-product-sku">SKU: {p.sku}</span>}
+                                            {renderStockChip(p)}
+                                            <span
+                                              className={`badge ${p.isAvailable ? 'admin-badge-active' : 'badge-expired'}`}
+                                            >
+                                              {p.isAvailable ? 'Available' : 'Hidden'}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
       </main>
 
       {/* CREATE VENDOR MODAL */}
